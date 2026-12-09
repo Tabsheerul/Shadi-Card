@@ -21,7 +21,7 @@
 
   <link rel="stylesheet" href="styles.css" />
 
-  <!-- WebM duration fixer for WhatsApp & mobile gallery compatibility -->
+  <!-- WebM duration fixer fallback for browsers without WebCodecs -->
   <script
     src="https://unpkg.com/fix-webm-duration@1.0.6/fix-webm-duration.js"
     crossorigin="anonymous"
@@ -36,7 +36,7 @@
         <span class="brand-crest" aria-hidden="true">✦</span>
         <div>
           <h1 class="brand-title">Batul Aafrin &amp; Amaan Iqbal</h1>
-          <p class="brand-subtitle">9:16 HD Animated Nikah Invitation Studio &bull; 27.0s</p>
+          <p class="brand-subtitle">9:16 Full HD Animated Nikah Invitation Studio &bull; 27.0s</p>
         </div>
       </div>
 
@@ -63,8 +63,8 @@
         <div class="stage-frame">
           <canvas
             id="inviteCanvas"
-            width="720"
-            height="1280"
+            width="1080"
+            height="1920"
             aria-label="Animated Wedding Invitation Preview Canvas"
           ></canvas>
           <div id="assetLoadingOverlay" class="loading-overlay">
@@ -107,7 +107,7 @@
         </div>
       </section>
 
-      <!-- Right: Guest Personalization, Page 3 Tick Controls & HD Video Export -->
+      <!-- Right: Guest Personalization, Page 3 Tick Controls & Full HD Video Export -->
       <aside class="controls-column" aria-label="Personalization and Export Controls">
         <div class="panel-card">
           <div class="panel-heading">
@@ -159,17 +159,17 @@
 
         <div class="panel-card export-card">
           <div class="panel-heading">
-            <span class="panel-badge">720×1280 HD</span>
+            <span class="panel-badge">1080×1920 Full HD</span>
             <h2>WhatsApp-Ready Video Export</h2>
           </div>
           <p class="panel-help">
-            Records all 3 pages (27.0s) at 30fps / 4.5 Mbps with verified duration metadata for
-            WhatsApp &amp; mobile galleries.
+            Renders all 3 pages (exact 27.0s) at 1080p / 30fps / 10 Mbps MP4 with proper gallery
+            duration metadata for Android, iOS &amp; WhatsApp.
           </p>
 
           <div id="exportProgressBanner" class="export-banner hidden" role="status" aria-live="polite">
             <div class="export-banner-top">
-              <strong id="exportStatusText">Recording HD Video…</strong>
+              <strong id="exportStatusText">Rendering Full HD Video…</strong>
               <span id="exportPercentText">0%</span>
             </div>
             <div class="progress-track">
@@ -184,7 +184,7 @@
             <span class="cta-shimmer" aria-hidden="true"></span>
             <span class="cta-content">
               <span class="cta-icon">⬇</span>
-              <span>Download 3-Page Video</span>
+              <span>Download 3-Page Full HD Video</span>
             </span>
           </button>
 
