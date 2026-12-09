@@ -1,9 +1,12 @@
 /**
- * Asset loader, font preloader, and pre-baked luxury silk/velvet textures.
+ * Asset loader, font preloader, and pre-baked Full HD (1080x1920) silk/velvet textures.
  */
 
 export const CANVAS_W = 720;
 export const CANVAS_H = 1280;
+export const RENDER_SCALE = 1.5; // Native 1080x1920 Full HD backing resolution
+export const BACKDROP_W = Math.round(CANVAS_W * RENDER_SCALE);
+export const BACKDROP_H = Math.round(CANVAS_H * RENDER_SCALE);
 export const SEAM_X = 238; // ~33% split panel seam
 
 function loadImage(src) {
@@ -28,7 +31,6 @@ async function ensureFontsReady() {
     '700 40px "Amiri"',
   ];
 
-  // Wait up to 3.5s for remote Google Fonts so offline tests never stall
   const fontPromises = descriptors.map((d) =>
     document.fonts.load(d).catch(() => null)
   );
@@ -38,10 +40,7 @@ async function ensureFontsReady() {
   ]);
 }
 
-/**
- * Generates an offscreen canvas containing subtle silk/velvet weave noise.
- */
-function createSilkGrainPattern(w, h, alphaScale = 0.035) {
+function createSilkGrainPattern(w, h, alphaScale = 0.055) {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -49,7 +48,6 @@ function createSilkGrainPattern(w, h, alphaScale = 0.035) {
   const imgData = ctx.createImageData(w, h);
   const data = imgData.data;
 
-  // Deterministic LCG PRNG for crisp organic silk texture
   let seed = 18122026;
   const rand = () => {
     seed = (seed * 1664525 + 1013904223) >>> 0;
@@ -75,11 +73,12 @@ function createSilkGrainPattern(w, h, alphaScale = 0.035) {
 
 function buildSplitBackdrop(silkTile) {
   const c = document.createElement('canvas');
-  c.width = CANVAS_W;
-  c.height = CANVAS_H;
+  c.width = BACKDROP_W;
+  c.height = BACKDROP_H;
   const ctx = c.getContext('2d');
+  ctx.scale(RENDER_SCALE, RENDER_SCALE);
 
-  // 1. Left Ivory / Champagne Silk Panel (0 .. SEAM_X)
+  // 1. Left Ivory / Champagne Silk Panel
   const ivoryGrad = ctx.createLinearGradient(0, 0, SEAM_X, CANVAS_H);
   ivoryGrad.addColorStop(0, '#FAF5EC');
   ivoryGrad.addColorStop(0.45, '#F3E9D7');
@@ -87,14 +86,13 @@ function buildSplitBackdrop(silkTile) {
   ctx.fillStyle = ivoryGrad;
   ctx.fillRect(0, 0, SEAM_X, CANVAS_H);
 
-  // Soft warm highlight on upper-left ivory silk
   const ivoryGlow = ctx.createRadialGradient(90, 260, 10, 110, 320, 360);
   ivoryGlow.addColorStop(0, 'rgba(255, 252, 245, 0.72)');
   ivoryGlow.addColorStop(1, 'rgba(255, 252, 245, 0)');
   ctx.fillStyle = ivoryGlow;
   ctx.fillRect(0, 0, SEAM_X, CANVAS_H);
 
-  // 2. Right Deep Velvet Burgundy Panel (SEAM_X .. CANVAS_W)
+  // 2. Right Deep Velvet Burgundy Panel
   const burgGrad = ctx.createLinearGradient(SEAM_X, 0, CANVAS_W, CANVAS_H);
   burgGrad.addColorStop(0, '#5A0814');
   burgGrad.addColorStop(0.35, '#6B0C1A');
@@ -103,7 +101,6 @@ function buildSplitBackdrop(silkTile) {
   ctx.fillStyle = burgGrad;
   ctx.fillRect(SEAM_X, 0, CANVAS_W - SEAM_X, CANVAS_H);
 
-  // Velvet radial depth spotlight behind text column
   const velvetSpot = ctx.createRadialGradient(485, 520, 40, 485, 560, 480);
   velvetSpot.addColorStop(0, 'rgba(138, 22, 42, 0.42)');
   velvetSpot.addColorStop(0.6, 'rgba(72, 6, 16, 0.15)');
@@ -111,7 +108,6 @@ function buildSplitBackdrop(silkTile) {
   ctx.fillStyle = velvetSpot;
   ctx.fillRect(SEAM_X, 0, CANVAS_W - SEAM_X, CANVAS_H);
 
-  // Subtle silk grain across both panels
   const pat = ctx.createPattern(silkTile, 'repeat');
   if (pat) {
     ctx.save();
@@ -121,7 +117,7 @@ function buildSplitBackdrop(silkTile) {
     ctx.restore();
   }
 
-  // 3. Soft drop shadow cast rightward from the ivory fold onto burgundy
+  // 3. Soft drop shadow from ivory fold onto burgundy
   const seamShadow = ctx.createLinearGradient(SEAM_X, 0, SEAM_X + 26, 0);
   seamShadow.addColorStop(0, 'rgba(12, 0, 2, 0.58)');
   seamShadow.addColorStop(0.35, 'rgba(12, 0, 2, 0.25)');
@@ -129,7 +125,7 @@ function buildSplitBackdrop(silkTile) {
   ctx.fillStyle = seamShadow;
   ctx.fillRect(SEAM_X, 0, 26, CANVAS_H);
 
-  // 4. Hairline metallic gold seam (#E2B85B)
+  // 4. Hairline metallic gold seam
   const goldSeam = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
   goldSeam.addColorStop(0, '#B98A32');
   goldSeam.addColorStop(0.25, '#F5DC9B');
@@ -144,9 +140,10 @@ function buildSplitBackdrop(silkTile) {
 
 function buildFullBurgundyBackdrop(silkTile) {
   const c = document.createElement('canvas');
-  c.width = CANVAS_W;
-  c.height = CANVAS_H;
+  c.width = BACKDROP_W;
+  c.height = BACKDROP_H;
   const ctx = c.getContext('2d');
+  ctx.scale(RENDER_SCALE, RENDER_SCALE);
 
   const bg = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
   bg.addColorStop(0, '#580813');
@@ -194,7 +191,7 @@ export async function loadStudioAssets() {
       ensureFontsReady(),
     ]);
 
-  const silkTile = createSilkGrainPattern(240, 240, 0.08);
+  const silkTile = createSilkGrainPattern(240, 240, 0.055);
   const splitBackdrop = buildSplitBackdrop(silkTile);
   const fullBurgundyBackdrop = buildFullBurgundyBackdrop(silkTile);
 
