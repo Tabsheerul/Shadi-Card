@@ -238,17 +238,15 @@ export async function loadStudioAssets() {
   const lowEnd = isLowEndDevice();
   const backdropSize = getBackdropSize(lowEnd);
 
-  const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland, userRoseTop, userRoseBottom, audio] =
+  const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland, audio] =
     await Promise.all([
-      loadImage('assets/couple-cutout.png?v=14'),
-      loadImage('assets/urdu-dome-calligraphy.png?v=14'),
-      loadImage('assets/flowers/ref-seam-floral.png?v=14'),
-      loadImage('assets/flowers/burgundy-gold-cluster.png?v=14'),
-      loadImage('assets/flowers/burgundy-gold-corner.png?v=14'),
-      loadImage('assets/flowers/user-top-garland.png?v=14'),
-      loadImage('assets/flowers/user-rose-top.png?v=14'),
-      loadImage('assets/flowers/user-rose-bottom.png?v=14'),
-      loadInvitationAudio('assets/audio/invitation-song.mp3?v=14'),
+      loadImage('assets/couple-cutout.png?v=15'),
+      loadImage('assets/urdu-dome-calligraphy.png?v=15'),
+      loadImage('assets/flowers/ref-seam-floral.png?v=15'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png?v=15'),
+      loadImage('assets/flowers/burgundy-gold-corner.png?v=15'),
+      loadImage('assets/flowers/user-top-garland.png?v=15'),
+      loadInvitationAudio('assets/audio/invitation-song.mp3?v=15'),
       ensureFontsReady(),
     ]);
 
@@ -266,8 +264,6 @@ export async function loadStudioAssets() {
       bgCluster,
       bgCorner,
       userTopGarland,
-      userRoseTop,
-      userRoseBottom,
     },
     backdrops: {
       splitBackdrop,
