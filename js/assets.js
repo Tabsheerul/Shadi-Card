@@ -182,12 +182,12 @@ function buildFullBurgundyBackdrop(silkTile) {
 export async function loadStudioAssets() {
   const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland] =
     await Promise.all([
-      loadImage('assets/couple-cutout.png'),
-      loadImage('assets/urdu-dome-calligraphy.png'),
-      loadImage('assets/flowers/ref-seam-floral.png'),
-      loadImage('assets/flowers/burgundy-gold-cluster.png'),
-      loadImage('assets/flowers/burgundy-gold-corner.png'),
-      loadImage('assets/flowers/user-top-garland.png'),
+      loadImage('assets/couple-cutout.png?v=8'),
+      loadImage('assets/urdu-dome-calligraphy.png?v=8'),
+      loadImage('assets/flowers/ref-seam-floral.png?v=8'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png?v=8'),
+      loadImage('assets/flowers/burgundy-gold-corner.png?v=8'),
+      loadImage('assets/flowers/user-top-garland.png?v=8'),
       ensureFontsReady(),
     ]);
 

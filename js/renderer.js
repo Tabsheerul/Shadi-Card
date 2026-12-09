@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=7';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=8';
 
 export const TOTAL_DURATION = 27.0;
 export const TRANSITION_DURATION = 0.8;
@@ -481,9 +481,10 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
   const reveal = easeOutCubic(clamp01(localT / 1.05));
   if (reveal <= 0.005) return;
 
-  const w = img.width * scale;
-  const h = img.height * scale;
-  const x = SEAM_X - 248 * scale;
+  // Normalize to the 322px logical reference width so high-res assets downsample crisply
+  const w = 324 * scale;
+  const h = (img.height / img.width) * w;
+  const x = SEAM_X - (608 / 784) * w;
   const breathY = Math.sin(globalT * 0.95) * 3.0 * reveal;
   const floatDy = -12 * (1 - reveal);
   const y = -4 + breathY + floatDy;
