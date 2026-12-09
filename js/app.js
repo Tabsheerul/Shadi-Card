@@ -24,9 +24,23 @@ const tickButtons = Array.from(document.querySelectorAll('.tick-btn'));
 
 const exportBtn = document.getElementById('exportVideoBtn');
 const exportBanner = document.getElementById('exportProgressBanner');
+const exportRingLoader = document.getElementById('exportRingLoader');
+const exportProgressRing = document.getElementById('exportProgressRing');
 const exportStatusText = document.getElementById('exportStatusText');
 const exportPercentText = document.getElementById('exportPercentText');
-const exportProgressBar = document.getElementById('exportProgressBar');
+const exportWarningBox = document.getElementById('exportWarningBox');
+const exportCloseBtn = document.getElementById('exportCloseBtn');
+
+const RING_CIRCUMFERENCE = 2 * Math.PI * 50;
+
+function setExportRingPercent(pct) {
+  const clamped = Math.max(0, Math.min(100, pct));
+  exportProgressRing.style.strokeDashoffset = (
+    RING_CIRCUMFERENCE *
+    (1 - clamped / 100)
+  ).toFixed(2);
+  exportPercentText.textContent = `${Math.round(clamped)}%`;
+}
 
 const state = {
   guestLine1: '',
@@ -191,6 +205,11 @@ function bindEvents() {
     drawCurrent();
   });
 
+  exportCloseBtn.addEventListener('click', () => {
+    if (state.isExporting) return;
+    exportBanner.classList.add('hidden');
+  });
+
   exportBtn.addEventListener('click', async () => {
     if (state.isExporting || !assets) return;
     state.isExporting = true;
@@ -199,10 +218,13 @@ function bindEvents() {
     setControlsLocked(true);
 
     exportBanner.classList.remove('hidden');
-    exportProgressBar.style.width = '0%';
-    exportPercentText.textContent = '0%';
+    exportRingLoader.classList.remove('is-complete', 'is-error');
+    exportWarningBox.classList.remove('hidden');
+    exportCloseBtn.classList.add('hidden');
+    setExportRingPercent(0);
     exportStatusText.textContent = 'Preparing your video…';
 
+    let failed = false;
     try {
       await exportInvitationVideo({
         canvas,
@@ -210,8 +232,7 @@ function bindEvents() {
         assets,
         state,
         onProgress: (pct, msg) => {
-          exportProgressBar.style.width = `${pct}%`;
-          exportPercentText.textContent = `${pct}%`;
+          setExportRingPercent(pct);
           exportStatusText.textContent = msg;
         },
         onTimeSync: (t) => {
@@ -219,18 +240,31 @@ function bindEvents() {
           syncTransportUI();
         },
       });
+      setExportRingPercent(100);
+      exportRingLoader.classList.add('is-complete');
+      exportPercentText.textContent = '✓';
+      exportStatusText.textContent = 'Video Downloaded!';
+      exportWarningBox.classList.add('hidden');
+      exportCloseBtn.classList.remove('hidden');
     } catch (err) {
+      failed = true;
+      exportRingLoader.classList.add('is-error');
+      exportPercentText.textContent = '!';
       exportStatusText.textContent = `Export failed: ${err.message}`;
+      exportWarningBox.classList.add('hidden');
+      exportCloseBtn.classList.remove('hidden');
     } finally {
       state.isExporting = false;
       state.isPlaying = wasPlaying;
       lastFrameTs = null;
       setControlsLocked(false);
-      setTimeout(() => {
-        if (!state.isExporting) {
-          exportBanner.classList.add('hidden');
-        }
-      }, 10000);
+      if (!failed) {
+        setTimeout(() => {
+          if (!state.isExporting) {
+            exportBanner.classList.add('hidden');
+          }
+        }, 3500);
+      }
     }
   });
 }

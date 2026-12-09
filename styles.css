@@ -419,47 +419,170 @@ body {
   box-shadow: 0 4px 14px rgba(226, 184, 91, 0.35);
 }
 
-/* Export Banner & Shimmer CTA */
-.export-banner {
-  margin-bottom: 12px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: rgba(107, 12, 26, 0.65);
-  border: 1px solid var(--gold-mid);
+/* Full-Screen Round Video Export Modal */
+.export-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(114, 14, 29, 0.72), transparent 62%),
+    linear-gradient(160deg, #1b0206 0%, #2a0409 50%, #100103 100%);
 }
 
-.export-banner.hidden {
+.export-modal-overlay.hidden {
   display: none;
 }
 
-.export-banner-top {
+.export-modal-card {
+  width: min(92vw, 470px);
+  padding: 42px 32px 34px;
+  border-radius: 28px;
+  background: linear-gradient(155deg, #34060d 0%, #1a0206 100%);
+  border: 1.5px solid rgba(226, 184, 91, 0.55);
+  box-shadow:
+    0 32px 90px rgba(0, 0, 0, 0.88),
+    0 0 64px rgba(226, 184, 91, 0.18);
   display: flex;
-  justify-content: space-between;
-  font-size: 0.78rem;
-  color: var(--gold-light);
-  margin-bottom: 7px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 22px;
 }
 
-.progress-track {
+.ring-loader {
+  position: relative;
+  width: 168px;
+  height: 168px;
+  display: grid;
+  place-items: center;
+}
+
+.ring-orbit {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: rgba(249, 230, 179, 0.72);
+  border-right-color: rgba(226, 184, 91, 0.28);
+  animation: ringOrbitSpin 1.4s linear infinite;
+}
+
+.ring-loader.is-complete .ring-orbit,
+.ring-loader.is-error .ring-orbit {
+  animation: none;
+  border-color: rgba(226, 184, 91, 0.35);
+}
+
+@keyframes ringOrbitSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ring-svg {
   width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  overflow: hidden;
-}
-
-.progress-fill {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--gold-dark), var(--gold-light), var(--gold-mid));
-  transition: width 0.12s linear;
+  transform: rotate(-90deg);
+  filter: drop-shadow(0 0 14px rgba(226, 184, 91, 0.38));
 }
 
-.export-warning {
-  margin: 6px 0 0;
-  font-size: 0.7rem;
-  font-weight: 600;
+.ring-track {
+  fill: none;
+  stroke: rgba(226, 184, 91, 0.18);
+  stroke-width: 9;
+}
+
+.ring-fill {
+  fill: none;
+  stroke: url(#goldRingGrad);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 314.16;
+  stroke-dashoffset: 314.16;
+  transition: stroke-dashoffset 0.16s linear;
+}
+
+.ring-center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.ring-percent {
+  font-family: 'Cinzel', serif;
+  font-size: 2.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--gold-light);
+  text-shadow: 0 2px 14px rgba(226, 184, 91, 0.38);
+}
+
+.export-modal-title {
+  margin: 0;
+  font-family: 'Cinzel', serif;
+  font-size: 1.24rem;
+  line-height: 1.4;
+  letter-spacing: 0.03em;
+  color: var(--gold-light);
+}
+
+.export-warning-box {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(126, 16, 33, 0.65);
+  border: 1.5px solid rgba(255, 213, 126, 0.52);
+  text-align: left;
+}
+
+.export-warning-box.hidden {
+  display: none;
+}
+
+.warning-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  background: rgba(255, 213, 126, 0.22);
   color: #ffd57e;
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+
+.export-warning-text {
+  margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.48;
+  font-weight: 600;
+  color: #ffe8b3;
+}
+
+.export-close-btn {
+  width: 100%;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid var(--gold-mid);
+  background: linear-gradient(135deg, var(--gold-light), var(--gold-mid));
+  color: #280207;
+  font-family: 'Cinzel', serif;
+  font-size: 0.9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.export-close-btn.hidden {
+  display: none;
 }
 
 .export-cta {

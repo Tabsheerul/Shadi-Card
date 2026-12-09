@@ -18,7 +18,7 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 
   <script src="vendor/mp4-muxer.js"></script>
   <script src="vendor/fix-webm-duration.js" defer></script>
@@ -134,17 +134,6 @@
         </div>
 
         <div class="panel-card export-card">
-          <div id="exportProgressBanner" class="export-banner hidden" role="status" aria-live="polite">
-            <div class="export-banner-top">
-              <strong id="exportStatusText">Preparing video…</strong>
-              <span id="exportPercentText">0%</span>
-            </div>
-            <div class="progress-track">
-              <div id="exportProgressBar" class="progress-fill" style="width: 0%"></div>
-            </div>
-            <p class="export-warning">Please keep this tab open until download finishes.</p>
-          </div>
-
           <button id="exportVideoBtn" type="button" class="export-cta">
             <span class="cta-shimmer" aria-hidden="true"></span>
             <span class="cta-content">
@@ -157,6 +146,48 @@
     </main>
   </div>
 
-  <script type="module" src="js/app.js?v=8"></script>
+  <!-- Full-Screen Round Progress Modal during Video Export -->
+  <div
+    id="exportProgressBanner"
+    class="export-modal-overlay hidden"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="exportStatusText"
+  >
+    <div class="export-modal-card">
+      <div class="ring-loader" id="exportRingLoader">
+        <div class="ring-orbit" aria-hidden="true"></div>
+        <svg class="ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+          <defs>
+            <linearGradient id="goldRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#f9e6b3" />
+              <stop offset="50%" stop-color="#e2b85b" />
+              <stop offset="100%" stop-color="#b9892f" />
+            </linearGradient>
+          </defs>
+          <circle class="ring-track" cx="60" cy="60" r="50" />
+          <circle id="exportProgressRing" class="ring-fill" cx="60" cy="60" r="50" />
+        </svg>
+        <div class="ring-center">
+          <span id="exportPercentText" class="ring-percent">0%</span>
+        </div>
+      </div>
+
+      <h2 id="exportStatusText" class="export-modal-title">Preparing your video…</h2>
+
+      <div class="export-warning-box" id="exportWarningBox">
+        <span class="warning-icon" aria-hidden="true">⚠</span>
+        <p class="export-warning-text">
+          Do not close or minimize this tab or browser until your video download completes.
+        </p>
+      </div>
+
+      <button id="exportCloseBtn" type="button" class="export-close-btn hidden">
+        Done
+      </button>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js?v=9"></script>
 </body>
 </html>
