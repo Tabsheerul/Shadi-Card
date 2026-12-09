@@ -110,34 +110,30 @@ function triggerDownload(blob, filename) {
   }, 5000);
 }
 
-/**
- * Picks the most universally compatible H.264 profile for WhatsApp & mobile galleries:
- * Constrained Baseline / Main (zero B-frames via latencyMode:'realtime') before High.
- */
-async function pickBestH264Config() {
-  if (!hasWebCodecs()) return null;
+async function pickAllH264Configs() {
+  if (!hasWebCodecs()) return [];
 
   const candidates = [
     { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.4d0028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
-    { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.42E01F', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
   ];
 
+  const supported = [];
   for (const cfg of candidates) {
     try {
       const res = await VideoEncoder.isConfigSupported(cfg);
       if (res && res.supported) {
-        return { ...cfg, ...(res.config || {}) };
+        supported.push({ ...cfg, ...(res.config || {}) });
       }
     } catch (_err) {
       // Try next candidate
     }
   }
-  return null;
+  return supported;
 }
 
 async function pickSilentAacConfig() {
@@ -226,10 +222,42 @@ async function exportWithWebCodecs({
     return { skipped: true, reason: 'mp4-muxer library load nahi hui' };
   }
 
-  const encoderConfig = await pickBestH264Config();
-  if (!encoderConfig) {
+  const configs = await pickAllH264Configs();
+  if (configs.length === 0) {
     return { skipped: true, reason: 'Device par H.264 WebCodecs encoder nahi mila' };
   }
+
+  // Try each supported H.264 config (e.g. 1080p hardware -> 720p software) before falling back
+  let lastError = null;
+  for (const encoderConfig of configs) {
+    try {
+      return await runWebCodecsPass({
+        Mp4Muxer,
+        encoderConfig,
+        canvas,
+        ctx,
+        assets,
+        state,
+        onProgress,
+        onTimeSync,
+      });
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  return { skipped: true, reason: (lastError && lastError.message) || 'WebCodecs encoder failed' };
+}
+
+async function runWebCodecsPass({
+  Mp4Muxer,
+  encoderConfig,
+  canvas,
+  ctx,
+  assets,
+  state,
+  onProgress,
+  onTimeSync,
+}) {
 
   const audioConfig = await pickSilentAacConfig();
   const { width, height } = encoderConfig;
