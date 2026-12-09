@@ -18,7 +18,7 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 
   <script src="vendor/mp4-muxer.js"></script>
   <script src="vendor/fix-webm-duration.js" defer></script>
@@ -55,17 +55,21 @@
           </button>
         </nav>
 
-        <div class="stage-frame">
-          <canvas
-            id="inviteCanvas"
-            width="1080"
-            height="1920"
-            aria-label="Animated Wedding Invitation Preview"
-          ></canvas>
-          <div id="assetLoadingOverlay" class="loading-overlay">
-            <div class="spinner"></div>
-            <p>Loading Invitation…</p>
+        <div class="phone-bezel">
+          <div class="phone-speaker" aria-hidden="true"></div>
+          <div class="stage-frame">
+            <canvas
+              id="inviteCanvas"
+              width="1080"
+              height="1920"
+              aria-label="Animated Wedding Invitation Preview"
+            ></canvas>
+            <div id="assetLoadingOverlay" class="loading-overlay">
+              <div class="spinner"></div>
+              <p>Loading Invitation…</p>
+            </div>
           </div>
+          <div class="phone-home-bar" aria-hidden="true"></div>
         </div>
 
         <div class="transport-bar">
@@ -153,6 +157,6 @@
     </main>
   </div>
 
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>
