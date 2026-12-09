@@ -1,0 +1,215 @@
+/**
+ * Asset loader, font preloader, and pre-baked luxury silk/velvet textures.
+ */
+
+export const CANVAS_W = 720;
+export const CANVAS_H = 1280;
+export const SEAM_X = 238; // ~33% split panel seam
+
+function loadImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error(`Failed to load asset: ${src}`));
+    img.src = src;
+  });
+}
+
+async function ensureFontsReady() {
+  if (!document.fonts) return;
+  const descriptors = [
+    '400 72px "Great Vibes"',
+    '700 42px "Cinzel"',
+    '600 28px "Playfair Display"',
+    'italic 600 29px "Playfair Display"',
+    'italic 400 24px "Cormorant Garamond"',
+    'italic 600 26px "Cormorant Garamond"',
+    '600 18px "Montserrat"',
+    '700 40px "Amiri"',
+  ];
+
+  // Wait up to 3.5s for remote Google Fonts so offline tests never stall
+  const fontPromises = descriptors.map((d) =>
+    document.fonts.load(d).catch(() => null)
+  );
+  await Promise.race([
+    Promise.all([document.fonts.ready, ...fontPromises]),
+    new Promise((res) => setTimeout(res, 3500)),
+  ]);
+}
+
+/**
+ * Generates an offscreen canvas containing subtle silk/velvet weave noise.
+ */
+function createSilkGrainPattern(w, h, alphaScale = 0.035) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  const imgData = ctx.createImageData(w, h);
+  const data = imgData.data;
+
+  // Deterministic LCG PRNG for crisp organic silk texture
+  let seed = 18122026;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  for (let y = 0; y < h; y++) {
+    const rowWave = Math.sin(y * 0.22) * 0.5 + 0.5;
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const diag = Math.sin((x + y * 0.6) * 0.08) * 0.5 + 0.5;
+      const grain = rand();
+      const val = Math.floor((grain * 0.65 + rowWave * 0.2 + diag * 0.15) * 255);
+      data[idx] = val;
+      data[idx + 1] = val;
+      data[idx + 2] = val;
+      data[idx + 3] = Math.floor(255 * alphaScale);
+    }
+  }
+  ctx.putImageData(imgData, 0, 0);
+  return c;
+}
+
+function buildSplitBackdrop(silkTile) {
+  const c = document.createElement('canvas');
+  c.width = CANVAS_W;
+  c.height = CANVAS_H;
+  const ctx = c.getContext('2d');
+
+  // 1. Left Ivory / Champagne Silk Panel (0 .. SEAM_X)
+  const ivoryGrad = ctx.createLinearGradient(0, 0, SEAM_X, CANVAS_H);
+  ivoryGrad.addColorStop(0, '#FAF5EC');
+  ivoryGrad.addColorStop(0.45, '#F3E9D7');
+  ivoryGrad.addColorStop(1, '#E7D8BE');
+  ctx.fillStyle = ivoryGrad;
+  ctx.fillRect(0, 0, SEAM_X, CANVAS_H);
+
+  // Soft warm highlight on upper-left ivory silk
+  const ivoryGlow = ctx.createRadialGradient(90, 260, 10, 110, 320, 360);
+  ivoryGlow.addColorStop(0, 'rgba(255, 252, 245, 0.72)');
+  ivoryGlow.addColorStop(1, 'rgba(255, 252, 245, 0)');
+  ctx.fillStyle = ivoryGlow;
+  ctx.fillRect(0, 0, SEAM_X, CANVAS_H);
+
+  // 2. Right Deep Velvet Burgundy Panel (SEAM_X .. CANVAS_W)
+  const burgGrad = ctx.createLinearGradient(SEAM_X, 0, CANVAS_W, CANVAS_H);
+  burgGrad.addColorStop(0, '#5A0814');
+  burgGrad.addColorStop(0.35, '#6B0C1A');
+  burgGrad.addColorStop(0.75, '#46050E');
+  burgGrad.addColorStop(1, '#2B0207');
+  ctx.fillStyle = burgGrad;
+  ctx.fillRect(SEAM_X, 0, CANVAS_W - SEAM_X, CANVAS_H);
+
+  // Velvet radial depth spotlight behind text column
+  const velvetSpot = ctx.createRadialGradient(485, 520, 40, 485, 560, 480);
+  velvetSpot.addColorStop(0, 'rgba(138, 22, 42, 0.42)');
+  velvetSpot.addColorStop(0.6, 'rgba(72, 6, 16, 0.15)');
+  velvetSpot.addColorStop(1, 'rgba(20, 1, 4, 0.55)');
+  ctx.fillStyle = velvetSpot;
+  ctx.fillRect(SEAM_X, 0, CANVAS_W - SEAM_X, CANVAS_H);
+
+  // Subtle silk grain across both panels
+  const pat = ctx.createPattern(silkTile, 'repeat');
+  if (pat) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.restore();
+  }
+
+  // 3. Soft drop shadow cast rightward from the ivory fold onto burgundy
+  const seamShadow = ctx.createLinearGradient(SEAM_X, 0, SEAM_X + 26, 0);
+  seamShadow.addColorStop(0, 'rgba(12, 0, 2, 0.58)');
+  seamShadow.addColorStop(0.35, 'rgba(12, 0, 2, 0.25)');
+  seamShadow.addColorStop(1, 'rgba(12, 0, 2, 0)');
+  ctx.fillStyle = seamShadow;
+  ctx.fillRect(SEAM_X, 0, 26, CANVAS_H);
+
+  // 4. Hairline metallic gold seam (#E2B85B)
+  const goldSeam = ctx.createLinearGradient(0, 0, 0, CANVAS_H);
+  goldSeam.addColorStop(0, '#B98A32');
+  goldSeam.addColorStop(0.25, '#F5DC9B');
+  goldSeam.addColorStop(0.55, '#E2B85B');
+  goldSeam.addColorStop(0.8, '#FFF0BE');
+  goldSeam.addColorStop(1, '#A67827');
+  ctx.fillStyle = goldSeam;
+  ctx.fillRect(SEAM_X - 1.5, 0, 3, CANVAS_H);
+
+  return c;
+}
+
+function buildFullBurgundyBackdrop(silkTile) {
+  const c = document.createElement('canvas');
+  c.width = CANVAS_W;
+  c.height = CANVAS_H;
+  const ctx = c.getContext('2d');
+
+  const bg = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
+  bg.addColorStop(0, '#580813');
+  bg.addColorStop(0.35, '#6B0C1A');
+  bg.addColorStop(0.75, '#41040C');
+  bg.addColorStop(1, '#2B0207');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  const radial = ctx.createRadialGradient(
+    CANVAS_W * 0.5,
+    CANVAS_H * 0.45,
+    60,
+    CANVAS_W * 0.5,
+    CANVAS_H * 0.5,
+    680
+  );
+  radial.addColorStop(0, 'rgba(145, 24, 44, 0.38)');
+  radial.addColorStop(0.65, 'rgba(65, 6, 15, 0.15)');
+  radial.addColorStop(1, 'rgba(18, 1, 3, 0.65)');
+  ctx.fillStyle = radial;
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  const pat = ctx.createPattern(silkTile, 'repeat');
+  if (pat) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'overlay';
+    ctx.fillStyle = pat;
+    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.restore();
+  }
+
+  return c;
+}
+
+export async function loadStudioAssets() {
+  const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland] =
+    await Promise.all([
+      loadImage('assets/couple-cutout.png'),
+      loadImage('assets/urdu-dome-calligraphy.png'),
+      loadImage('assets/flowers/ref-seam-floral.png'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png'),
+      loadImage('assets/flowers/burgundy-gold-corner.png'),
+      loadImage('assets/flowers/user-top-garland.png'),
+      ensureFontsReady(),
+    ]);
+
+  const silkTile = createSilkGrainPattern(240, 240, 0.08);
+  const splitBackdrop = buildSplitBackdrop(silkTile);
+  const fullBurgundyBackdrop = buildFullBurgundyBackdrop(silkTile);
+
+  return {
+    couple,
+    urduCalligraphy,
+    flowers: {
+      refSeamFloral,
+      bgCluster,
+      bgCorner,
+      userTopGarland,
+    },
+    backdrops: {
+      splitBackdrop,
+      fullBurgundyBackdrop,
+    },
+  };
+}

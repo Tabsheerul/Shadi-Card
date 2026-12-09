@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Batul Aafrin &amp; Amaan Iqbal — Luxury Wedding Invitation Studio</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%234A0610' stroke='%23E2B85B' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia,serif' font-size='26' fill='%23F9E6B3'%3EB%26A%3C/text%3E%3C/svg%3E"
+  />
+
+  <!-- Google Fonts with CORS support for clean Canvas rendering -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Amiri:ital,wght@0,400;0,700;1,400&family=Cinzel:wght@500;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400;1,600&family=Great+Vibes&family=Montserrat:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,600&display=swap"
+    rel="stylesheet"
+    crossorigin="anonymous"
+  />
+
+  <link rel="stylesheet" href="styles.css" />
+
+  <!-- WebM duration fixer for WhatsApp & mobile gallery compatibility -->
+  <script
+    src="https://unpkg.com/fix-webm-duration@1.0.6/fix-webm-duration.js"
+    crossorigin="anonymous"
+    defer
+  ></script>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- Top Studio Header & Page Jumpers -->
+    <header class="studio-header">
+      <div class="brand-lockup">
+        <span class="brand-crest" aria-hidden="true">✦</span>
+        <div>
+          <h1 class="brand-title">Batul Aafrin &amp; Amaan Iqbal</h1>
+          <p class="brand-subtitle">9:16 HD Animated Nikah Invitation Studio &bull; 27.0s</p>
+        </div>
+      </div>
+
+      <nav class="page-jumpers" aria-label="Invitation Pages">
+        <button type="button" class="jumper-btn active" data-page="1" data-time="0">
+          <span class="jumper-num">01</span>
+          <span>Page 1: Cover</span>
+        </button>
+        <button type="button" class="jumper-btn" data-page="2" data-time="7.0">
+          <span class="jumper-num">02</span>
+          <span>Page 2: Invitation</span>
+        </button>
+        <button type="button" class="jumper-btn" data-page="3" data-time="17.5">
+          <span class="jumper-num">03</span>
+          <span>Page 3: Programme</span>
+        </button>
+      </nav>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="studio-main">
+      <!-- Left / Center: 9:16 Responsive Stage & Transport Controls -->
+      <section class="stage-column" aria-label="Invitation Video Preview">
+        <div class="stage-frame">
+          <canvas
+            id="inviteCanvas"
+            width="720"
+            height="1280"
+            aria-label="Animated Wedding Invitation Preview Canvas"
+          ></canvas>
+          <div id="assetLoadingOverlay" class="loading-overlay">
+            <div class="spinner"></div>
+            <p>Preparing Botanical Florals &amp; Royal Typography…</p>
+          </div>
+        </div>
+
+        <!-- Transport & Scrubber Bar -->
+        <div class="transport-bar">
+          <div class="transport-actions">
+            <button id="playPauseBtn" type="button" class="icon-btn" title="Play / Pause">
+              <span id="playPauseIcon">❚❚</span>
+              <span id="playPauseLabel">Pause</span>
+            </button>
+            <button id="replayBtn" type="button" class="icon-btn" title="Replay from start">
+              <span>↺</span>
+              <span>Replay</span>
+            </button>
+          </div>
+
+          <div class="scrubber-wrap">
+            <input
+              id="timelineScrubber"
+              type="range"
+              min="0"
+              max="27"
+              step="0.033"
+              value="0"
+              aria-label="Timeline Scrubber"
+            />
+            <div class="scrubber-ticks" aria-hidden="true">
+              <span style="left: 0%">Cover</span>
+              <span style="left: 25.9%">Invitation (7.0s)</span>
+              <span style="left: 64.8%">Programme (17.5s)</span>
+            </div>
+          </div>
+
+          <div class="timecode" id="timecodeDisplay">00:00.0 / 00:27.0</div>
+        </div>
+      </section>
+
+      <!-- Right: Guest Personalization, Page 3 Tick Controls & HD Video Export -->
+      <aside class="controls-column" aria-label="Personalization and Export Controls">
+        <div class="panel-card">
+          <div class="panel-heading">
+            <span class="panel-badge">Page 1</span>
+            <h2>Guest Personalization</h2>
+          </div>
+          <p class="panel-help">
+            Live-updates the metallic-gold guest lines on the Cover &amp; names your exported video.
+          </p>
+
+          <div class="field-group">
+            <label for="guestLine1">Guest Name — Line 1</label>
+            <input
+              id="guestLine1"
+              type="text"
+              maxlength="34"
+              placeholder="e.g. Mr. Ali Khan"
+              autocomplete="off"
+            />
+          </div>
+
+          <div class="field-group">
+            <label for="guestLine2">Guest Name — Line 2</label>
+            <input
+              id="guestLine2"
+              type="text"
+              maxlength="34"
+              placeholder="e.g. &amp; Family"
+              autocomplete="off"
+            />
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-heading">
+            <span class="panel-badge">Page 3</span>
+            <h2>Invitation Attendance Tick</h2>
+          </div>
+          <p class="panel-help">
+            Choose a tick option below or click directly on the pills inside Page 3 on the canvas.
+          </p>
+
+          <div class="tick-toggle-group" role="group" aria-label="Attendance Selection">
+            <button type="button" class="tick-btn active" data-tick="blank">Blank</button>
+            <button type="button" class="tick-btn" data-tick="self">Self ✓</button>
+            <button type="button" class="tick-btn" data-tick="family">With Family ✓</button>
+          </div>
+        </div>
+
+        <div class="panel-card export-card">
+          <div class="panel-heading">
+            <span class="panel-badge">720×1280 HD</span>
+            <h2>WhatsApp-Ready Video Export</h2>
+          </div>
+          <p class="panel-help">
+            Records all 3 pages (27.0s) at 30fps / 4.5 Mbps with verified duration metadata for
+            WhatsApp &amp; mobile galleries.
+          </p>
+
+          <div id="exportProgressBanner" class="export-banner hidden" role="status" aria-live="polite">
+            <div class="export-banner-top">
+              <strong id="exportStatusText">Recording HD Video…</strong>
+              <span id="exportPercentText">0%</span>
+            </div>
+            <div class="progress-track">
+              <div id="exportProgressBar" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p class="export-warning">
+              ⚠ DO NOT CLOSE OR MINIMIZE THIS TAB until export completes.
+            </p>
+          </div>
+
+          <button id="exportVideoBtn" type="button" class="export-cta">
+            <span class="cta-shimmer" aria-hidden="true"></span>
+            <span class="cta-content">
+              <span class="cta-icon">⬇</span>
+              <span>Download 3-Page Video</span>
+            </span>
+          </button>
+
+          <p id="exportFilenamePreview" class="filename-preview">
+            File: <code>Batul-Amaan-Wedding-Invitation.mp4</code>
+          </p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
