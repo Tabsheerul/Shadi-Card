@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=11';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=12';
 
 let activeLowPowerPreview = false;
 
@@ -483,10 +483,10 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
   const reveal = easeOutCubic(clamp01(localT / 1.05));
   if (reveal <= 0.005) return;
 
-  // Normalize to the 322px logical reference width so high-res assets downsample crisply
-  const w = 324 * scale;
+  // Horizontally mirror the seam cascade so dense florals frame the left ivory panel cleanly without crowding the burgundy text side
+  const w = 318 * scale;
   const h = (img.height / img.width) * w;
-  const x = SEAM_X - (608 / 784) * w;
+  const x = -12;
   const breathY = Math.sin(globalT * 0.95) * 3.0 * reveal;
   const floatDy = -12 * (1 - reveal);
   const y = -4 + breathY + floatDy;
@@ -499,7 +499,9 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
     ctx.shadowOffsetX = 4;
     ctx.shadowOffsetY = 6;
   }
-  ctx.drawImage(img, x, y, w, h);
+  ctx.translate(x + w, y);
+  ctx.scale(-1, 1);
+  ctx.drawImage(img, 0, 0, w, h);
   ctx.restore();
 }
 
