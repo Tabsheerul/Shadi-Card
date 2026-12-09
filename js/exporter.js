@@ -1,5 +1,5 @@
-import { isLowEndDevice } from './assets.js?v=13';
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=13';
+import { isLowEndDevice } from './assets.js?v=14';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=14';
 
 const EXPORT_FPS = 30;
 const VIDEO_BITRATE_1080P = 4_000_000; // ~13.5-14 MB total (fits safely under WhatsApp's 16 MB limit)

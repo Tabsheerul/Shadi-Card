@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=13';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=14';
 
 let activeLowPowerPreview = false;
 
@@ -479,7 +479,7 @@ function drawAnimatedFloral(
  * Draws the split-seam reference floral cascade aligned pixel-accurately to SEAM_X,
  * keeping right-side burgundy overhang delicate and balanced so text stays spacious.
  */
-function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.94) {
+function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.92) {
   const reveal = easeOutCubic(clamp01(localT / 1.05));
   if (reveal <= 0.005) return;
 
@@ -487,9 +487,9 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.94) {
   const srcLeftW = srcSeamX;
   const srcRightW = img.width - srcSeamX;
 
-  // Keep left side full-scale on the ivory panel while tucking the right overhang closer to SEAM_X
+  // Keep left side generous on the ivory panel while keeping right burgundy overhang graceful & minimal (~30px)
   const leftW = 224 * scale;
-  const rightW = leftW * (srcRightW / srcLeftW) * 0.56; // ~36px graceful overhang instead of ~70px
+  const rightW = leftW * (srcRightW / srcLeftW) * 0.48;
   const h = (img.height / srcLeftW) * leftW;
   const xLeft = SEAM_X - leftW;
   const breathY = Math.sin(globalT * 0.95) * 3.0 * reveal;
@@ -518,37 +518,51 @@ function renderPage1(ctx, assets, state, localT, globalT) {
   ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
-  // Continuous cascading left-column floral composition:
-  // 1. Mid-to-lower clusters tucked seamlessly behind the seam bouquet down to bottom corner
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 34, 560, 204, 186, {
+  // Editorial Luxury Left-Column Floral Arrangement (wine-burgundy velvet + champagne gold):
+  // 1. Soft upper-left floral drape framing the top-left ivory margin behind the gold foliage
+  drawAnimatedFloral(ctx, assets.flowers.userRoseTop, -124, 24, 340, 161, {
     localT,
     globalT,
-    startT: 0.45,
-    duration: 0.95,
-    enterDx: -14,
-    enterDy: 12,
-    enterRot: 0.1,
-    rotation: 0.52,
-    swayAmp: 0.016,
-    phase: 1.4,
-  });
-
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, -12, 722, 214, 194, {
-    localT,
-    globalT,
-    startT: 0.6,
+    startT: 0.28,
     duration: 0.95,
     enterDx: -16,
-    enterDy: 16,
-    enterRot: -0.1,
-    flipX: true,
-    rotation: -0.34,
-    swayAmp: 0.016,
+    enterDy: -10,
+    enterRot: -0.06,
+    rotation: 1.24,
+    swayAmp: 0.012,
+    phase: 0.6,
+  });
+
+  // 2. Lower-mid velvet rose garland sweeping smoothly down from behind seam bouquet
+  drawAnimatedFloral(ctx, assets.flowers.userRoseBottom, -74, 652, 390, 158, {
+    localT,
+    globalT,
+    startT: 0.5,
+    duration: 0.95,
+    enterDx: -14,
+    enterDy: 14,
+    enterRot: 0.08,
+    rotation: 1.18,
+    swayAmp: 0.014,
+    phase: 1.6,
+  });
+
+  // 3. Mid-seam accent cluster tucked beside the velvet rose curve
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 50, 728, 178, 162, {
+    localT,
+    globalT,
+    startT: 0.62,
+    duration: 0.95,
+    enterDx: 10,
+    enterDy: 12,
+    enterRot: 0.08,
+    rotation: 0.68,
+    swayAmp: 0.014,
     phase: 2.3,
   });
 
-  // 2. Bottom-left rose corner bridging cleanly up into the lower cluster
-  drawAnimatedFloral(ctx, assets.flowers.bgCorner, -34, CANVAS_H - 348, 294, 358, {
+  // 4. Lush bottom-left floral corner flush to the bottom edge
+  drawAnimatedFloral(ctx, assets.flowers.bgCorner, -34, CANVAS_H - 356, 300, 366, {
     localT,
     globalT,
     startT: 0.72,
@@ -562,8 +576,8 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     phase: 3.8,
   });
 
-  // 3. Hero split-seam floral cascade layered cleanly over the upper cluster stems
-  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.94);
+  // 5. Hero split-seam floral cascade anchored delicately to SEAM_X on top
+  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.92);
 
   const cx = 482; // Center of Right Burgundy Panel (238 .. 720)
 
@@ -730,36 +744,50 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
-  // Cascading canopy above the couple, tucked cleanly behind the seam bouquet
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 36, 554, 194, 177, {
+  // Editorial Luxury Left-Column Floral Arrangement above the Bride & Groom:
+  // 1. Soft upper-left velvet rose drape framing the top-left ivory margin
+  drawAnimatedFloral(ctx, assets.flowers.userRoseTop, -124, 24, 340, 161, {
     localT,
     globalT,
-    startT: 0.45,
+    startT: 0.28,
     duration: 0.95,
-    enterDx: -12,
+    enterDx: -16,
+    enterDy: -10,
+    enterRot: -0.06,
+    rotation: 1.24,
+    swayAmp: 0.012,
+    phase: 0.6,
+  });
+
+  // 2. Wine-burgundy & champagne-gold velvet rose arch curving cleanly above the couple
+  drawAnimatedFloral(ctx, assets.flowers.userRoseBottom, -78, 626, 376, 152, {
+    localT,
+    globalT,
+    startT: 0.5,
+    duration: 0.95,
+    enterDx: -14,
     enterDy: 12,
-    enterRot: 0.1,
-    rotation: 0.52,
-    swayAmp: 0.016,
+    enterRot: 0.08,
+    rotation: 1.15,
+    swayAmp: 0.013,
     phase: 1.6,
   });
 
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, -10, 696, 198, 180, {
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 46, 680, 174, 159, {
     localT,
     globalT,
-    startT: 0.6,
+    startT: 0.62,
     duration: 0.95,
-    enterDx: -14,
-    enterDy: 14,
-    enterRot: -0.1,
-    flipX: true,
-    rotation: -0.32,
-    swayAmp: 0.016,
-    phase: 2.5,
+    enterDx: 10,
+    enterDy: 12,
+    enterRot: 0.08,
+    rotation: 0.64,
+    swayAmp: 0.014,
+    phase: 2.3,
   });
 
-  // Hero split-seam floral cascade layered cleanly over the upper canopy stems
-  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.94);
+  // 3. Hero split-seam floral cascade anchored delicately to SEAM_X on top
+  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.92);
 
   // Real Extracted Bride & Groom PNG standing flush at bottom-left
   withReveal(ctx, localT, 0.15, 0.95, () => {
