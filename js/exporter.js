@@ -1,4 +1,4 @@
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=5';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=6';
 
 const EXPORT_FPS = 30;
 const VIDEO_BITRATE_1080P = 5_500_000; // ~11-13 MB total (fits comfortably under WhatsApp's 16 MB mobile limit)
@@ -332,11 +332,11 @@ async function exportWithWebCodecs({
       const pct = Math.min(96, Math.round(((i + 1) / totalFrames) * 96));
       const pageLabel =
         t < PAGE1_END
-          ? 'Page 1: Cover'
+          ? 'Cover'
           : t < PAGE2_END
-            ? 'Page 2: Invitation'
-            : 'Page 3: Programme';
-      onProgress(pct, `MP4 ${qualityTag} — ${pageLabel} (${t.toFixed(1)}s / ${TOTAL_DURATION.toFixed(1)}s)…`);
+            ? 'Invitation'
+            : 'Programme';
+      onProgress(pct, `Creating ${pageLabel}…`);
 
       await new Promise((r) => setTimeout(r, 0));
     }
@@ -344,7 +344,7 @@ async function exportWithWebCodecs({
 
   // Encode exact silent AAC audio stream matching 27.0s duration
   if (audioEncoder && audioConfig) {
-    onProgress(97, 'Adding WhatsApp-compatible AAC audio stream…');
+    onProgress(97, 'Finalizing video…');
     const sr = audioConfig.sampleRate;
     const ch = audioConfig.numberOfChannels;
     const totalSamples = Math.round(TOTAL_DURATION * sr);
@@ -376,7 +376,7 @@ async function exportWithWebCodecs({
     audioEncoder.close();
   }
 
-  onProgress(99, `Packaging ${TOTAL_DURATION.toFixed(1)}s MP4 header for Gallery & WhatsApp…`);
+  onProgress(99, 'Finalizing video…');
   await encoder.flush();
   encoder.close();
   if (encoderError) throw encoderError;
@@ -385,11 +385,10 @@ async function exportWithWebCodecs({
 
   const finalBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
   const info = await probeVideoBlob(finalBlob);
-  const durLabel = info && info.duration ? `${info.duration.toFixed(1)}s` : `${TOTAL_DURATION.toFixed(1)}s`;
-  const sizeMB = (finalBlob.size / (1024 * 1024)).toFixed(1);
+  const durLabel = info && info.duration ? `${Math.round(info.duration)}s` : `${Math.round(TOTAL_DURATION)}s`;
   const filename = buildVideoFilename(state.guestLine1, state.guestLine2, 'video/mp4');
 
-  onProgress(100, `Saved MP4 (${width}×${height} • ${durLabel} • ${sizeMB} MB)`);
+  onProgress(100, `Video ready (${durLabel}) — Downloading…`);
   triggerDownload(finalBlob, filename);
 
   return { filename, mimeType: 'video/mp4', sizeBytes: finalBlob.size };

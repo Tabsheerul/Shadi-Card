@@ -3,14 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Batul Aafrin &amp; Amaan Iqbal — Luxury Wedding Invitation Studio</title>
+  <title>Batul &amp; Amaan — Wedding Invitation</title>
   <link
     rel="icon"
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%234A0610' stroke='%23E2B85B' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-family='Georgia,serif' font-size='26' fill='%23F9E6B3'%3EB%26A%3C/text%3E%3C/svg%3E"
   />
 
-  <!-- Google Fonts with CORS support for clean Canvas rendering -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -19,137 +18,111 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=5" />
+  <link rel="stylesheet" href="styles.css?v=6" />
 
-  <!-- Direct MP4 Muxer (local bundle — non-fragmented fastStart MP4) -->
   <script src="vendor/mp4-muxer.js"></script>
-
-  <!-- WebM duration fixer fallback (local bundle) -->
   <script src="vendor/fix-webm-duration.js" defer></script>
 </head>
 <body>
   <div class="studio-shell">
-    <!-- Top Studio Header & Page Jumpers -->
+    <!-- Minimal Luxury Header -->
     <header class="studio-header">
       <div class="brand-lockup">
         <span class="brand-crest" aria-hidden="true">✦</span>
         <div>
-          <h1 class="brand-title">Batul Aafrin &amp; Amaan Iqbal</h1>
-          <p class="brand-subtitle">9:16 Full HD Animated Nikah Invitation Studio &bull; 27.0s</p>
+          <h1 class="brand-title">Batul &amp; Amaan</h1>
+          <p class="brand-subtitle">Nikah Invitation</p>
         </div>
       </div>
-
-      <nav class="page-jumpers" aria-label="Invitation Pages">
-        <button type="button" class="jumper-btn active" data-page="1" data-time="0">
-          <span class="jumper-num">01</span>
-          <span>Page 1: Cover</span>
-        </button>
-        <button type="button" class="jumper-btn" data-page="2" data-time="9.0">
-          <span class="jumper-num">02</span>
-          <span>Page 2: Invitation</span>
-        </button>
-        <button type="button" class="jumper-btn" data-page="3" data-time="18.0">
-          <span class="jumper-num">03</span>
-          <span>Page 3: Programme</span>
-        </button>
-      </nav>
     </header>
 
-    <!-- Main Studio Workspace -->
+    <!-- Main Layout: Preview Stage (top on mobile) + Personalize Controls (bottom on mobile) -->
     <main class="studio-main">
-      <!-- Left / Center: 9:16 Responsive Stage & Transport Controls -->
-      <section class="stage-column" aria-label="Invitation Video Preview">
+      <!-- Video Column: Page Selector on top of Video -->
+      <section class="stage-column" aria-label="Invitation Preview">
+        <nav class="page-jumpers" aria-label="Invitation Pages">
+          <button type="button" class="jumper-btn active" data-page="1" data-time="0">
+            <span class="jumper-num">1</span>
+            <span>Cover</span>
+          </button>
+          <button type="button" class="jumper-btn" data-page="2" data-time="9.0">
+            <span class="jumper-num">2</span>
+            <span>Invitation</span>
+          </button>
+          <button type="button" class="jumper-btn" data-page="3" data-time="18.0">
+            <span class="jumper-num">3</span>
+            <span>Programme</span>
+          </button>
+        </nav>
+
         <div class="stage-frame">
           <canvas
             id="inviteCanvas"
             width="1080"
             height="1920"
-            aria-label="Animated Wedding Invitation Preview Canvas"
+            aria-label="Animated Wedding Invitation Preview"
           ></canvas>
           <div id="assetLoadingOverlay" class="loading-overlay">
             <div class="spinner"></div>
-            <p>Preparing Botanical Florals &amp; Royal Typography…</p>
+            <p>Loading Invitation…</p>
           </div>
         </div>
 
-        <!-- Transport & Scrubber Bar -->
         <div class="transport-bar">
           <div class="transport-actions">
-            <button id="playPauseBtn" type="button" class="icon-btn" title="Play / Pause">
+            <button id="playPauseBtn" type="button" class="icon-btn" aria-label="Play or Pause">
               <span id="playPauseIcon">❚❚</span>
-              <span id="playPauseLabel">Pause</span>
             </button>
-            <button id="replayBtn" type="button" class="icon-btn" title="Replay from start">
+            <button id="replayBtn" type="button" class="icon-btn" aria-label="Replay">
               <span>↺</span>
-              <span>Replay</span>
             </button>
           </div>
 
-          <div class="scrubber-wrap">
-            <input
-              id="timelineScrubber"
-              type="range"
-              min="0"
-              max="27"
-              step="0.033"
-              value="0"
-              aria-label="Timeline Scrubber"
-            />
-            <div class="scrubber-ticks" aria-hidden="true">
-              <span style="left: 0%">Cover</span>
-              <span style="left: 33.3%">Invitation (9.0s)</span>
-              <span style="left: 66.7%">Programme (18.0s)</span>
-            </div>
-          </div>
+          <input
+            id="timelineScrubber"
+            type="range"
+            min="0"
+            max="27"
+            step="0.033"
+            value="0"
+            aria-label="Timeline Scrubber"
+          />
 
-          <div class="timecode" id="timecodeDisplay">00:00.0 / 00:27.0</div>
+          <div class="timecode" id="timecodeDisplay">00:00 / 00:27</div>
         </div>
       </section>
 
-      <!-- Right: Guest Personalization, Page 3 Tick Controls & Full HD Video Export -->
-      <aside class="controls-column" aria-label="Personalization and Export Controls">
+      <!-- Bottom Controls on Mobile / Right Column on Desktop -->
+      <aside class="controls-column" aria-label="Personalize and Download">
         <div class="panel-card">
-          <div class="panel-heading">
-            <span class="panel-badge">Page 1</span>
-            <h2>Guest Personalization</h2>
-          </div>
-          <p class="panel-help">
-            Live-updates the metallic-gold guest lines on the Cover &amp; names your exported video.
-          </p>
-
-          <div class="field-group">
-            <label for="guestLine1">Guest Name — Line 1</label>
-            <input
-              id="guestLine1"
-              type="text"
-              maxlength="34"
-              placeholder="e.g. Mr. Ali Khan"
-              autocomplete="off"
-            />
-          </div>
-
-          <div class="field-group">
-            <label for="guestLine2">Guest Name — Line 2</label>
-            <input
-              id="guestLine2"
-              type="text"
-              maxlength="34"
-              placeholder="e.g. &amp; Family"
-              autocomplete="off"
-            />
+          <h2 class="panel-title">Guest Name</h2>
+          <div class="field-row">
+            <div class="field-group">
+              <label for="guestLine1">Line 1</label>
+              <input
+                id="guestLine1"
+                type="text"
+                maxlength="34"
+                placeholder="e.g. Mr. Ali Khan"
+                autocomplete="off"
+              />
+            </div>
+            <div class="field-group">
+              <label for="guestLine2">Line 2</label>
+              <input
+                id="guestLine2"
+                type="text"
+                maxlength="34"
+                placeholder="e.g. &amp; Family"
+                autocomplete="off"
+              />
+            </div>
           </div>
         </div>
 
         <div class="panel-card">
-          <div class="panel-heading">
-            <span class="panel-badge">Page 3</span>
-            <h2>Invitation Attendance Tick</h2>
-          </div>
-          <p class="panel-help">
-            Choose a tick option below or click directly on the pills inside Page 3 on the canvas.
-          </p>
-
-          <div class="tick-toggle-group" role="group" aria-label="Attendance Selection">
+          <h2 class="panel-title">Invitation For</h2>
+          <div class="tick-toggle-group" role="group" aria-label="Invitation Attendance">
             <button type="button" class="tick-btn active" data-tick="blank">Blank</button>
             <button type="button" class="tick-btn" data-tick="self">Self ✓</button>
             <button type="button" class="tick-btn" data-tick="family">With Family ✓</button>
@@ -157,44 +130,29 @@
         </div>
 
         <div class="panel-card export-card">
-          <div class="panel-heading">
-            <span class="panel-badge">1080×1920 Full HD</span>
-            <h2>WhatsApp-Ready Video Export</h2>
-          </div>
-          <p class="panel-help">
-            Renders all 3 pages (exact 27.0s) at 1080p / 30fps / 10 Mbps MP4 with proper gallery
-            duration metadata for Android, iOS &amp; WhatsApp.
-          </p>
-
           <div id="exportProgressBanner" class="export-banner hidden" role="status" aria-live="polite">
             <div class="export-banner-top">
-              <strong id="exportStatusText">Rendering Full HD Video…</strong>
+              <strong id="exportStatusText">Preparing video…</strong>
               <span id="exportPercentText">0%</span>
             </div>
             <div class="progress-track">
               <div id="exportProgressBar" class="progress-fill" style="width: 0%"></div>
             </div>
-            <p class="export-warning">
-              ⚠ DO NOT CLOSE OR MINIMIZE THIS TAB until export completes.
-            </p>
+            <p class="export-warning">Please keep this tab open until download finishes.</p>
           </div>
 
           <button id="exportVideoBtn" type="button" class="export-cta">
             <span class="cta-shimmer" aria-hidden="true"></span>
             <span class="cta-content">
               <span class="cta-icon">⬇</span>
-              <span>Download 3-Page Full HD Video</span>
+              <span>Download Invitation Video</span>
             </span>
           </button>
-
-          <p id="exportFilenamePreview" class="filename-preview">
-            File: <code>Batul-Amaan-Wedding-Invitation.mp4</code>
-          </p>
         </div>
       </aside>
     </main>
   </div>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>

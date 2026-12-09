@@ -1,15 +1,11 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=5';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=6';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=5';
-import {
-  exportInvitationVideo,
-  buildVideoFilename,
-  selectSupportedMimeType,
-} from './exporter.js?v=5';
+} from './renderer.js?v=6';
+import { exportInvitationVideo } from './exporter.js?v=6';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d');
@@ -17,7 +13,6 @@ const loadingOverlay = document.getElementById('assetLoadingOverlay');
 
 const playPauseBtn = document.getElementById('playPauseBtn');
 const playPauseIcon = document.getElementById('playPauseIcon');
-const playPauseLabel = document.getElementById('playPauseLabel');
 const replayBtn = document.getElementById('replayBtn');
 const scrubber = document.getElementById('timelineScrubber');
 const timecodeDisplay = document.getElementById('timecodeDisplay');
@@ -32,7 +27,6 @@ const exportBanner = document.getElementById('exportProgressBanner');
 const exportStatusText = document.getElementById('exportStatusText');
 const exportPercentText = document.getElementById('exportPercentText');
 const exportProgressBar = document.getElementById('exportProgressBar');
-const exportFilenamePreview = document.getElementById('exportFilenamePreview');
 
 const state = {
   guestLine1: '',
@@ -50,21 +44,14 @@ let rafId = null;
 function formatTimecode(sec) {
   const clamped = Math.max(0, Math.min(TOTAL_DURATION, sec));
   const mins = Math.floor(clamped / 60);
-  const secs = (clamped % 60).toFixed(1).padStart(4, '0');
-  return `${String(mins).padStart(2, '0')}:${secs} / 00:27.0`;
-}
-
-function updateFilenamePreview() {
-  const mime = selectSupportedMimeType() || 'video/mp4';
-  const name = buildVideoFilename(state.guestLine1, state.guestLine2, mime);
-  exportFilenamePreview.innerHTML = `File: <code>${name}</code>`;
+  const secs = Math.floor(clamped % 60);
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')} / 00:27`;
 }
 
 function syncTransportUI() {
   scrubber.value = state.currentTime.toFixed(3);
   timecodeDisplay.textContent = formatTimecode(state.currentTime);
   playPauseIcon.textContent = state.isPlaying ? '❚❚' : '▶';
-  playPauseLabel.textContent = state.isPlaying ? 'Pause' : 'Play';
 
   const activePage = getActivePageAtTime(state.currentTime);
   jumperButtons.forEach((btn) => {
@@ -169,13 +156,11 @@ function bindEvents() {
 
   guestLine1Input.addEventListener('input', () => {
     state.guestLine1 = guestLine1Input.value;
-    updateFilenamePreview();
     if (!state.isPlaying) drawCurrent();
   });
 
   guestLine2Input.addEventListener('input', () => {
     state.guestLine2 = guestLine2Input.value;
-    updateFilenamePreview();
     if (!state.isPlaying) drawCurrent();
   });
 
@@ -216,7 +201,7 @@ function bindEvents() {
     exportBanner.classList.remove('hidden');
     exportProgressBar.style.width = '0%';
     exportPercentText.textContent = '0%';
-    exportStatusText.textContent = 'Initializing Full HD MP4 encoder…';
+    exportStatusText.textContent = 'Preparing your video…';
 
     try {
       await exportInvitationVideo({
@@ -251,7 +236,6 @@ function bindEvents() {
 }
 
 async function init() {
-  updateFilenamePreview();
   syncTickUI();
   bindEvents();
 
