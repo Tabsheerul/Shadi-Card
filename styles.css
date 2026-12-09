@@ -523,3 +523,63 @@ body {
   justify-content: center;
   gap: 8px;
 }
+
+/* Desktop / Laptop: Side-by-side layout with zero scrolling inside 100dvh */
+@media (min-width: 900px) {
+  .studio-shell {
+    max-width: 980px;
+    min-height: 100dvh;
+    padding: clamp(10px, 2vh, 24px) 28px;
+    display: grid;
+    grid-template-columns: minmax(270px, 400px) minmax(340px, 420px);
+    grid-template-rows: 1fr auto auto 1fr;
+    justify-content: center;
+    align-content: center;
+    column-gap: clamp(24px, 4vw, 52px);
+    row-gap: 0;
+  }
+
+  .studio-main {
+    display: contents;
+  }
+
+  .stage-column {
+    grid-column: 1;
+    grid-row: 1 / span 4;
+    align-self: center;
+    justify-self: center;
+    gap: 10px;
+  }
+
+  .phone-bezel {
+    width: min(360px, calc((100dvh - 175px) * 9 / 16));
+    padding: 16px 10px 14px;
+    border-radius: 34px;
+  }
+
+  .phone-speaker {
+    margin-bottom: 8px;
+  }
+
+  .phone-home-bar {
+    margin-top: 8px;
+  }
+
+  .studio-header {
+    grid-column: 2;
+    grid-row: 2;
+    justify-content: flex-start;
+    padding: 12px 18px;
+    margin-bottom: 12px;
+  }
+
+  .controls-column {
+    grid-column: 2;
+    grid-row: 3;
+    gap: 11px;
+  }
+
+  .panel-card {
+    padding: 13px 16px;
+  }
+}
