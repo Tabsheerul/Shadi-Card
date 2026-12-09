@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=12';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=13';
 
 let activeLowPowerPreview = false;
 
@@ -477,19 +477,24 @@ function drawAnimatedFloral(
 
 /**
  * Draws the split-seam reference floral cascade aligned pixel-accurately to SEAM_X,
- * revealing with a smooth botanical fade + subtle float.
+ * keeping right-side burgundy overhang delicate and balanced so text stays spacious.
  */
-function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
+function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.94) {
   const reveal = easeOutCubic(clamp01(localT / 1.05));
   if (reveal <= 0.005) return;
 
-  // Horizontally mirror the seam cascade so dense florals frame the left ivory panel cleanly without crowding the burgundy text side
-  const w = 318 * scale;
-  const h = (img.height / img.width) * w;
-  const x = -12;
+  const srcSeamX = 608;
+  const srcLeftW = srcSeamX;
+  const srcRightW = img.width - srcSeamX;
+
+  // Keep left side full-scale on the ivory panel while tucking the right overhang closer to SEAM_X
+  const leftW = 224 * scale;
+  const rightW = leftW * (srcRightW / srcLeftW) * 0.56; // ~36px graceful overhang instead of ~70px
+  const h = (img.height / srcLeftW) * leftW;
+  const xLeft = SEAM_X - leftW;
   const breathY = Math.sin(globalT * 0.95) * 3.0 * reveal;
   const floatDy = -12 * (1 - reveal);
-  const y = -4 + breathY + floatDy;
+  const y = -6 + breathY + floatDy;
 
   ctx.save();
   ctx.globalAlpha *= smoothstep(0, 0.85, reveal);
@@ -499,9 +504,10 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
     ctx.shadowOffsetX = 4;
     ctx.shadowOffsetY = 6;
   }
-  ctx.translate(x + w, y);
-  ctx.scale(-1, 1);
-  ctx.drawImage(img, 0, 0, w, h);
+  // Left ivory-panel portion up to SEAM_X (+0.6px join overlap)
+  ctx.drawImage(img, 0, 0, srcLeftW, img.height, xLeft, y, leftW + 0.6, h);
+  // Tucked right-seam portion softly hugging SEAM_X
+  ctx.drawImage(img, srcSeamX, 0, srcRightW, img.height, SEAM_X - 0.2, y, rightW + 0.2, h);
   ctx.restore();
 }
 
@@ -512,42 +518,40 @@ function renderPage1(ctx, assets, state, localT, globalT) {
   ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
-  // Left Ivory Panel + Seam: Complete Extracted Reference Split-Seam Floral Pattern
-  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.96);
-
-  // Unified 2-flower bouquet bridging lower-mid seam down to the bottom corner
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 62, 742, 192, 175, {
+  // Continuous cascading left-column floral composition:
+  // 1. Mid-to-lower clusters tucked seamlessly behind the seam bouquet down to bottom corner
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 34, 560, 204, 186, {
     localT,
     globalT,
-    startT: 0.52,
+    startT: 0.45,
     duration: 0.95,
     enterDx: -14,
     enterDy: 12,
     enterRot: 0.1,
-    rotation: 0.72,
-    swayAmp: 0.018,
+    rotation: 0.52,
+    swayAmp: 0.016,
     phase: 1.4,
   });
 
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 10, 845, 186, 170, {
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, -12, 722, 214, 194, {
     localT,
     globalT,
-    startT: 0.68,
+    startT: 0.6,
     duration: 0.95,
     enterDx: -16,
     enterDy: 16,
     enterRot: -0.1,
     flipX: true,
-    rotation: -0.44,
-    swayAmp: 0.018,
+    rotation: -0.34,
+    swayAmp: 0.016,
     phase: 2.3,
   });
 
-  // Bottom-left floral corner flush to the bottom edge
-  drawAnimatedFloral(ctx, assets.flowers.bgCorner, -36, CANVAS_H - 270, 286, 292, {
+  // 2. Bottom-left rose corner bridging cleanly up into the lower cluster
+  drawAnimatedFloral(ctx, assets.flowers.bgCorner, -34, CANVAS_H - 348, 294, 358, {
     localT,
     globalT,
-    startT: 0.78,
+    startT: 0.72,
     duration: 1.0,
     enterDx: -24,
     enterDy: 24,
@@ -557,6 +561,9 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     rotation: -0.02,
     phase: 3.8,
   });
+
+  // 3. Hero split-seam floral cascade layered cleanly over the upper cluster stems
+  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.94);
 
   const cx = 482; // Center of Right Burgundy Panel (238 .. 720)
 
@@ -723,36 +730,36 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
-  // Left Ivory Panel + Seam: Complete Extracted Reference Split-Seam Floral Pattern
-  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.96);
-
-  // Unified 2-flower hand-tied bouquet curving above the couple
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 56, 704, 174, 159, {
+  // Cascading canopy above the couple, tucked cleanly behind the seam bouquet
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 36, 554, 194, 177, {
     localT,
     globalT,
-    startT: 0.52,
+    startT: 0.45,
     duration: 0.95,
     enterDx: -12,
     enterDy: 12,
     enterRot: 0.1,
-    rotation: 0.72,
-    swayAmp: 0.018,
+    rotation: 0.52,
+    swayAmp: 0.016,
     phase: 1.6,
   });
 
-  drawAnimatedFloral(ctx, assets.flowers.bgCluster, 6, 782, 166, 152, {
+  drawAnimatedFloral(ctx, assets.flowers.bgCluster, -10, 696, 198, 180, {
     localT,
     globalT,
-    startT: 0.68,
+    startT: 0.6,
     duration: 0.95,
     enterDx: -14,
     enterDy: 14,
     enterRot: -0.1,
     flipX: true,
-    rotation: -0.45,
-    swayAmp: 0.018,
+    rotation: -0.32,
+    swayAmp: 0.016,
     phase: 2.5,
   });
+
+  // Hero split-seam floral cascade layered cleanly over the upper canopy stems
+  drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.94);
 
   // Real Extracted Bride & Groom PNG standing flush at bottom-left
   withReveal(ctx, localT, 0.15, 0.95, () => {
@@ -1006,7 +1013,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     { x: 215, y: 425, size: 8, freq: 1.4, phase: 2.1 },
     { x: 145, y: 610, size: 6.5, freq: 1.8, phase: 3.4 },
     { x: 492, y: 552, size: 6, freq: 1.5, phase: 1.1 },
-    { x: 245, y: 970, size: 6.5, freq: 1.3, phase: 2.8 },
+    { x: 660, y: 1180, size: 6.5, freq: 1.3, phase: 2.8 },
   ]);
 }
 
