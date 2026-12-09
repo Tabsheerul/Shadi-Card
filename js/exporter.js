@@ -1,8 +1,9 @@
-import { renderInvitationFrame, TOTAL_DURATION } from './renderer.js?v=4';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=5';
 
 const EXPORT_FPS = 30;
+const VIDEO_BITRATE_1080P = 5_500_000; // ~11-13 MB total (fits comfortably under WhatsApp's 16 MB mobile limit)
+const VIDEO_BITRATE_720P = 4_000_000;
 
-// IMPORTANT: In fallback mode, NEVER pick Chrome MediaRecorder video/mp4 (it creates broken 0:03 fMP4)
 const WEBM_FALLBACK_CANDIDATES = [
   'video/webm;codecs=vp9',
   'video/webm;codecs=vp8',
@@ -10,10 +11,7 @@ const WEBM_FALLBACK_CANDIDATES = [
 ];
 
 function hasWebCodecs() {
-  return (
-    typeof VideoEncoder !== 'undefined' &&
-    typeof VideoFrame !== 'undefined'
-  );
+  return typeof VideoEncoder !== 'undefined' && typeof VideoFrame !== 'undefined';
 }
 
 export function selectSupportedMimeType() {
@@ -37,11 +35,9 @@ export function buildVideoFilename(guestLine1, guestLine2, mimeType = 'video/mp4
 }
 
 async function loadMp4Muxer() {
-  // 1. Already loaded via <script> tag in index.html
   if (window.Mp4Muxer && window.Mp4Muxer.Muxer) {
     return window.Mp4Muxer;
   }
-  // 2. Backup ESM import from jsDelivr / unpkg
   const urls = [
     'https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs',
     'https://unpkg.com/mp4-muxer@5.2.2/build/mp4-muxer.mjs',
@@ -73,9 +69,6 @@ function fixWebmDurationAsync(blob, durationMs) {
   });
 }
 
-/**
- * Verifies the final Blob's actual readable duration & resolution before saving.
- */
 function probeVideoBlob(blob) {
   return new Promise((resolve) => {
     const url = URL.createObjectURL(blob);
@@ -86,7 +79,7 @@ function probeVideoBlob(blob) {
       URL.revokeObjectURL(url);
       resolve(info);
     };
-    const timer = setTimeout(() => done(null), 2000);
+    const timer = setTimeout(() => done(null), 2500);
     v.onloadedmetadata = () => {
       clearTimeout(timer);
       done({
@@ -117,18 +110,21 @@ function triggerDownload(blob, filename) {
   }, 5000);
 }
 
+/**
+ * Picks the most universally compatible H.264 profile for WhatsApp & mobile galleries:
+ * Constrained Baseline / Main (zero B-frames via latencyMode:'realtime') before High.
+ */
 async function pickBestH264Config() {
   if (!hasWebCodecs()) return null;
 
-  // Try 1080x1920 first (hardware -> software), then 720x1280 (hardware -> software)
   const candidates = [
-    { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 10_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'no-preference' },
-    { codec: 'avc1.4d0028', width: 1080, height: 1920, bitrate: 10_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'no-preference' },
-    { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: 9_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'no-preference' },
-    { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 10_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'prefer-software' },
-    { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: 9_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'prefer-software' },
-    { codec: 'avc1.64001f', width: 720, height: 1280, bitrate: 7_500_000, framerate: EXPORT_FPS, hardwareAcceleration: 'no-preference' },
-    { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: 7_000_000, framerate: EXPORT_FPS, hardwareAcceleration: 'prefer-software' },
+    { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
+    { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
+    { codec: 'avc1.4d0028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
+    { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
+    { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
+    { codec: 'avc1.42E01F', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
+    { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
   ];
 
   for (const cfg of candidates) {
@@ -144,9 +140,71 @@ async function pickBestH264Config() {
   return null;
 }
 
+async function pickSilentAacConfig() {
+  if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') {
+    return null;
+  }
+  const candidates = [
+    { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 2, bitrate: 128000 },
+    { codec: 'mp4a.40.2', sampleRate: 44100, numberOfChannels: 2, bitrate: 128000 },
+    { codec: 'mp4a.40.2', sampleRate: 48000, numberOfChannels: 1, bitrate: 64000 },
+  ];
+  for (const cfg of candidates) {
+    try {
+      const res = await AudioEncoder.isConfigSupported(cfg);
+      if (res && res.supported) {
+        return { ...cfg, ...(res.config || {}) };
+      }
+    } catch (_err) {
+      // Try next
+    }
+  }
+  return null;
+}
+
 /**
- * Primary Engine: Standard non-fragmented MP4 (WebCodecs + mp4-muxer fastStart).
- * Guarantees exact 27.0s in Android Gallery, iOS Photos & WhatsApp with crisp 1080p graphics.
+ * Converts RGBA canvas pixels into standard BT.709 TV-range (limited) I420 (yuv420p),
+ * avoiding deprecated full-range yuvj420p that triggers WhatsApp/Android decoder truncation.
+ */
+function rgbaToBt709I420(rgba, width, height, outBuf) {
+  const yPlaneSize = width * height;
+  const uvWidth = width >> 1;
+  const uvHeight = height >> 1;
+  const uOffset = yPlaneSize;
+  const vOffset = yPlaneSize + uvWidth * uvHeight;
+
+  // BT.709 limited range fixed-point (<< 10):
+  // Y = ((188 * R + 631 * G + 64 * B) >> 10) + 16
+  // U = ((-103 * R - 347 * G + 450 * B) >> 10) + 128
+  // V = ((450 * R - 409 * G - 41 * B) >> 10) + 128
+  for (let row = 0; row < height; row++) {
+    const rowBase = row * width;
+    const rgbaRow = rowBase * 4;
+    const isEvenRow = (row & 1) === 0;
+    const uvRowBase = (row >> 1) * uvWidth;
+
+    for (let col = 0; col < width; col++) {
+      const p = rgbaRow + (col << 2);
+      const r = rgba[p];
+      const g = rgba[p + 1];
+      const b = rgba[p + 2];
+
+      const yVal = ((188 * r + 631 * g + 64 * b) >> 10) + 16;
+      outBuf[rowBase + col] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
+
+      if (isEvenRow && (col & 1) === 0) {
+        const uvIdx = uvRowBase + (col >> 1);
+        const uVal = ((-103 * r - 347 * g + 450 * b) >> 10) + 128;
+        const vVal = ((450 * r - 409 * g - 41 * b) >> 10) + 128;
+        outBuf[uOffset + uvIdx] = uVal < 16 ? 16 : uVal > 240 ? 240 : uVal;
+        outBuf[vOffset + uvIdx] = vVal < 16 ? 16 : vVal > 240 ? 240 : vVal;
+      }
+    }
+  }
+}
+
+/**
+ * Primary Engine: Standard non-fragmented MP4 (WebCodecs H.264 Baseline/Main yuv420p + silent AAC + fastStart).
  */
 async function exportWithWebCodecs({
   canvas,
@@ -165,7 +223,7 @@ async function exportWithWebCodecs({
 
   const Mp4Muxer = await loadMp4Muxer();
   if (!Mp4Muxer) {
-    return { skipped: true, reason: 'mp4-muxer CDN load nahi hua (internet check karein)' };
+    return { skipped: true, reason: 'mp4-muxer library load nahi hui' };
   }
 
   const encoderConfig = await pickBestH264Config();
@@ -173,13 +231,14 @@ async function exportWithWebCodecs({
     return { skipped: true, reason: 'Device par H.264 WebCodecs encoder nahi mila' };
   }
 
+  const audioConfig = await pickSilentAacConfig();
   const { width, height } = encoderConfig;
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = width;
   exportCanvas.height = height;
-  const exportCtx = exportCanvas.getContext('2d', { alpha: false });
+  const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
 
-  const muxer = new Mp4Muxer.Muxer({
+  const muxerOptions = {
     target: new Mp4Muxer.ArrayBufferTarget(),
     video: {
       codec: 'avc',
@@ -189,7 +248,17 @@ async function exportWithWebCodecs({
     },
     fastStart: 'in-memory',
     firstTimestampBehavior: 'offset',
-  });
+  };
+
+  if (audioConfig) {
+    muxerOptions.audio = {
+      codec: 'aac',
+      numberOfChannels: audioConfig.numberOfChannels,
+      sampleRate: audioConfig.sampleRate,
+    };
+  }
+
+  const muxer = new Mp4Muxer.Muxer(muxerOptions);
 
   let encoderError = null;
   const encoder = new VideoEncoder({
@@ -198,10 +267,22 @@ async function exportWithWebCodecs({
       encoderError = err;
     },
   });
-
   encoder.configure(encoderConfig);
 
+  let audioEncoder = null;
+  if (audioConfig) {
+    audioEncoder = new AudioEncoder({
+      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+      error: (err) => {
+        encoderError = err;
+      },
+    });
+    audioEncoder.configure(audioConfig);
+  }
+
   const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 810 frames = 27.000s exact
+  const i420Size = Math.floor((width * height * 3) / 2);
+  const i420Buf = new Uint8Array(i420Size);
   const qualityTag = width >= 1080 ? '1080p Full HD' : '720p HD';
 
   for (let i = 0; i < totalFrames; i++) {
@@ -214,13 +295,25 @@ async function exportWithWebCodecs({
 
     renderInvitationFrame(exportCtx, assets, state, t);
 
-    const frame = new VideoFrame(exportCanvas, {
+    const imgData = exportCtx.getImageData(0, 0, width, height);
+    rgbaToBt709I420(imgData.data, width, height, i420Buf);
+
+    const frame = new VideoFrame(i420Buf, {
+      format: 'I420',
+      codedWidth: width,
+      codedHeight: height,
       timestamp: timestampUs,
       duration: durationUs,
+      colorSpace: {
+        primaries: 'bt709',
+        transfer: 'bt709',
+        matrix: 'bt709',
+        fullRange: false,
+      },
     });
 
-    // Keyframe every 2s for crisp quality & instant Gallery/WhatsApp seeking
-    encoder.encode(frame, { keyFrame: i % (EXPORT_FPS * 2) === 0 });
+    // 1-second IDR keyframes for instant WhatsApp & mobile gallery scrubbing/trimming
+    encoder.encode(frame, { keyFrame: i % EXPORT_FPS === 0 });
     frame.close();
 
     while (encoder.encodeQueueSize > 8) {
@@ -236,16 +329,54 @@ async function exportWithWebCodecs({
 
       if (onTimeSync) onTimeSync(t);
 
-      const pct = Math.min(98, Math.round(((i + 1) / totalFrames) * 98));
+      const pct = Math.min(96, Math.round(((i + 1) / totalFrames) * 96));
       const pageLabel =
-        t < 7.0 ? 'Page 1: Cover' : t < 17.5 ? 'Page 2: Invitation' : 'Page 3: Programme';
-      onProgress(pct, `MP4 ${qualityTag} — ${pageLabel} (${t.toFixed(1)}s / 27.0s)…`);
+        t < PAGE1_END
+          ? 'Page 1: Cover'
+          : t < PAGE2_END
+            ? 'Page 2: Invitation'
+            : 'Page 3: Programme';
+      onProgress(pct, `MP4 ${qualityTag} — ${pageLabel} (${t.toFixed(1)}s / ${TOTAL_DURATION.toFixed(1)}s)…`);
 
       await new Promise((r) => setTimeout(r, 0));
     }
   }
 
-  onProgress(99, 'Packaging 27.0s MP4 header for Gallery & WhatsApp…');
+  // Encode exact silent AAC audio stream matching 27.0s duration
+  if (audioEncoder && audioConfig) {
+    onProgress(97, 'Adding WhatsApp-compatible AAC audio stream…');
+    const sr = audioConfig.sampleRate;
+    const ch = audioConfig.numberOfChannels;
+    const totalSamples = Math.round(TOTAL_DURATION * sr);
+    const chunkFrames = 1024;
+    const silentData = new Float32Array(chunkFrames * ch);
+
+    for (let sampleOffset = 0; sampleOffset < totalSamples; sampleOffset += chunkFrames) {
+      if (encoderError) throw encoderError;
+      const framesInChunk = Math.min(chunkFrames, totalSamples - sampleOffset);
+      const dataSlice =
+        framesInChunk === chunkFrames ? silentData : new Float32Array(framesInChunk * ch);
+      const tsUs = Math.round((sampleOffset * 1_000_000) / sr);
+      const audioData = new AudioData({
+        format: 'f32-planar',
+        sampleRate: sr,
+        numberOfFrames: framesInChunk,
+        numberOfChannels: ch,
+        timestamp: tsUs,
+        data: dataSlice,
+      });
+      audioEncoder.encode(audioData);
+      audioData.close();
+
+      while (audioEncoder.encodeQueueSize > 16) {
+        await new Promise((r) => setTimeout(r, 8));
+      }
+    }
+    await audioEncoder.flush();
+    audioEncoder.close();
+  }
+
+  onProgress(99, `Packaging ${TOTAL_DURATION.toFixed(1)}s MP4 header for Gallery & WhatsApp…`);
   await encoder.flush();
   encoder.close();
   if (encoderError) throw encoderError;
@@ -254,7 +385,7 @@ async function exportWithWebCodecs({
 
   const finalBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
   const info = await probeVideoBlob(finalBlob);
-  const durLabel = info && info.duration ? `${info.duration.toFixed(1)}s` : '27.0s';
+  const durLabel = info && info.duration ? `${info.duration.toFixed(1)}s` : `${TOTAL_DURATION.toFixed(1)}s`;
   const sizeMB = (finalBlob.size / (1024 * 1024)).toFixed(1);
   const filename = buildVideoFilename(state.guestLine1, state.guestLine2, 'video/mp4');
 
@@ -265,8 +396,7 @@ async function exportWithWebCodecs({
 }
 
 /**
- * Fallback Engine (only if WebCodecs is blocked/unavailable):
- * Forces WebM + duration fix (avoids Chrome's broken 0:03 fragmented MP4).
+ * Fallback Engine (only if WebCodecs is unavailable, e.g. non-localhost LAN HTTP).
  */
 async function exportWithMediaRecorderFallback({
   canvas,
@@ -289,10 +419,11 @@ async function exportWithMediaRecorderFallback({
     }
   }
 
-  const options = { videoBitsPerSecond: 8_000_000 };
+  const options = { videoBitsPerSecond: 6_000_000 };
   if (mimeType) options.mimeType = mimeType;
 
   const stream = canvas.captureStream(EXPORT_FPS);
+  const videoTrack = stream.getVideoTracks()[0];
   const recorder = new MediaRecorder(stream, options);
   const actualMime = recorder.mimeType || mimeType || 'video/webm';
   const chunks = [];
@@ -307,9 +438,12 @@ async function exportWithMediaRecorderFallback({
   });
 
   renderInvitationFrame(ctx, assets, state, 0);
+  if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+    videoTrack.requestFrame();
+  }
   if (onTimeSync) onTimeSync(0);
 
-  recorder.start();
+  recorder.start(250);
   const durationMs = TOTAL_DURATION * 1000;
   const startWall = performance.now();
 
@@ -319,15 +453,18 @@ async function exportWithMediaRecorderFallback({
       const t = Math.min(TOTAL_DURATION, elapsedMs / 1000);
 
       renderInvitationFrame(ctx, assets, state, t);
+      if (videoTrack && typeof videoTrack.requestFrame === 'function') {
+        videoTrack.requestFrame();
+      }
       if (onTimeSync) onTimeSync(t);
 
       const pct = Math.min(98, Math.round((elapsedMs / durationMs) * 98));
-      onProgress(pct, `Fallback (${fallbackReason}) — ${t.toFixed(1)}s / 27.0s…`);
+      onProgress(pct, `Fallback (${fallbackReason}) — ${t.toFixed(1)}s / ${TOTAL_DURATION.toFixed(1)}s…`);
 
       if (elapsedMs < durationMs) {
         requestAnimationFrame(step);
       } else {
-        setTimeout(resolve, 150);
+        setTimeout(resolve, 200);
       }
     }
     requestAnimationFrame(step);
@@ -337,7 +474,7 @@ async function exportWithMediaRecorderFallback({
   await stoppedPromise;
   stream.getTracks().forEach((track) => track.stop());
 
-  onProgress(99, 'Fixing 27.0s duration metadata…');
+  onProgress(99, `Fixing ${TOTAL_DURATION.toFixed(1)}s duration metadata…`);
   let finalBlob = new Blob(chunks, { type: actualMime });
   if (actualMime.includes('webm')) {
     finalBlob = await fixWebmDurationAsync(finalBlob, durationMs);

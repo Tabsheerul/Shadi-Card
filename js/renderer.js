@@ -1,9 +1,9 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=5';
 
 export const TOTAL_DURATION = 27.0;
 export const TRANSITION_DURATION = 0.8;
-export const PAGE1_END = 7.0;
-export const PAGE2_END = 17.5;
+export const PAGE1_END = 9.0;
+export const PAGE2_END = 18.0;
 
 export const PAGE3_HITBOXES = {
   self: { x: 132, y: 1084, w: 204, h: 56 },
@@ -666,8 +666,8 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     ctx.restore();
   });
 
-  // 5. Bottom Host Block
-  withReveal(ctx, localT, 2.65, 0.9, () => {
+  // 5. Bottom Host Block (finishes at 3.35s)
+  withReveal(ctx, localT, 2.55, 0.8, () => {
     ctx.save();
     const hx = 266;
     ctx.textAlign = 'left';
@@ -695,8 +695,8 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     ctx.restore();
   });
 
-  // 6. Luxury Botanical Floral Heart Monogram (bottom-right)
-  withReveal(ctx, localT, 3.05, 0.9, () => {
+  // 6. Luxury Botanical Floral Heart Monogram (finishes at 3.80s -> 4.40s hold before wipe)
+  withReveal(ctx, localT, 2.95, 0.85, () => {
     drawFloralHeartMonogram(ctx, 604, 1130, globalT);
   });
 
@@ -710,7 +710,7 @@ function renderPage1(ctx, assets, state, localT, globalT) {
 }
 
 /* ==========================================================================
- * PAGE 2: MAIN INVITATION (7.0s to 17.5s)
+ * PAGE 2: MAIN INVITATION (9.0s to 18.0s)
  * ========================================================================== */
 function renderPage2(ctx, assets, _state, localT, globalT) {
   ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
@@ -787,7 +787,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   const rx = 492;
 
   // 1. RTL Arabic Bismillah & Subtitle
-  withReveal(ctx, localT, 0.3, 0.85, () => {
+  withReveal(ctx, localT, 0.45, 0.75, () => {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -807,7 +807,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   });
 
   // 2. Host: Mrs. Faiza Khatoon + Invitation Phrase
-  withReveal(ctx, localT, 1.0, 0.9, () => {
+  withReveal(ctx, localT, 1.0, 0.75, () => {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -826,7 +826,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   });
 
   // 3. Bride: Batul Aafrin
-  withReveal(ctx, localT, 1.85, 0.9, () => {
+  withReveal(ctx, localT, 1.6, 0.8, () => {
     drawShimmerGoldText(
       ctx,
       'Batul Aafrin',
@@ -848,7 +848,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   });
 
   // 4. Connector + Groom: Amaan Iqbal
-  withReveal(ctx, localT, 2.75, 0.9, () => {
+  withReveal(ctx, localT, 2.25, 0.8, () => {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -881,7 +881,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
   });
 
   // 5. "In sha Allah On" + Framed Date Showcase + Timing + Venue
-  withReveal(ctx, localT, 3.65, 0.95, () => {
+  withReveal(ctx, localT, 2.95, 0.85, () => {
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -927,8 +927,8 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.restore();
   });
 
-  // 6. Clean Two-Column Footer (RSVP & With Regards)
-  withReveal(ctx, localT, 4.65, 0.95, () => {
+  // 6. Clean Two-Column Footer (finishes at localT=4.60s -> 4.40s hold before wipe)
+  withReveal(ctx, localT, 3.75, 0.85, () => {
     ctx.save();
     const cardX = 324;
     const cardY = 824;
@@ -1004,7 +1004,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
 }
 
 /* ==========================================================================
- * PAGE 3: PROGRAMME & INTERACTIVE TICK BOXES (17.5s to 27.0s)
+ * PAGE 3: PROGRAMME & INTERACTIVE TICK BOXES (18.0s to 27.0s)
  * ========================================================================== */
 function renderPage3(ctx, assets, state, localT, globalT) {
   ctx.drawImage(assets.backdrops.fullBurgundyBackdrop, 0, 0, CANVAS_W, CANVAS_H);
@@ -1014,7 +1014,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   drawAnimatedFloral(ctx, assets.flowers.userTopGarland, 54, 28, 612, 253, {
     localT,
     globalT,
-    startT: 0.05,
+    startT: 0.15,
     duration: 1.05,
     enterDx: 0,
     enterDy: -26,
@@ -1029,7 +1029,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   drawAnimatedFloral(ctx, assets.flowers.bgCorner, -28, CANVAS_H - 234, 248, 254, {
     localT,
     globalT,
-    startT: 0.45,
+    startT: 0.55,
     duration: 1.0,
     enterDx: -24,
     enterDy: 24,
@@ -1041,7 +1041,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   drawAnimatedFloral(ctx, assets.flowers.bgCorner, CANVAS_W - 220, CANVAS_H - 234, 248, 254, {
     localT,
     globalT,
-    startT: 0.55,
+    startT: 0.65,
     duration: 1.0,
     enterDx: 24,
     enterDy: 24,
@@ -1053,7 +1053,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   const cx = CANVAS_W * 0.5;
 
   // Heading: "Programme" with traveling gold shimmer
-  withReveal(ctx, localT, 0.35, 0.85, () => {
+  withReveal(ctx, localT, 0.55, 0.8, () => {
     drawShimmerGoldText(
       ctx,
       'Programme',
@@ -1071,7 +1071,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   const startY = 364;
   const rowStep = 78;
   PROGRAMME_EVENTS.forEach((ev, idx) => {
-    const rowT = 0.65 + idx * 0.42;
+    const rowT = 0.95 + idx * 0.43;
     const y = startY + idx * rowStep;
     withReveal(ctx, localT, rowT, 0.72, () => {
       ctx.save();
@@ -1096,7 +1096,7 @@ function renderPage3(ctx, assets, state, localT, globalT) {
   });
 
   // Framed Venue Box
-  withReveal(ctx, localT, 3.85, 0.85, () => {
+  withReveal(ctx, localT, 4.2, 0.75, () => {
     ctx.save();
     const vx = 118;
     const vy = 900;
@@ -1128,8 +1128,8 @@ function renderPage3(ctx, assets, state, localT, globalT) {
     ctx.restore();
   });
 
-  // Bottom Interactive Pill Badges: [ ] SELF  &  [ ] WITH FAMILY
-  withReveal(ctx, localT, 4.35, 0.85, () => {
+  // Bottom Interactive Pill Badges (finishes at localT=5.40s -> 4.40s hold until 27.0s)
+  withReveal(ctx, localT, 4.65, 0.75, () => {
     const drawTickPill = (box, label, isChecked) => {
       ctx.save();
       const gold = createGoldGradient(ctx, box.x, box.y, box.x + box.w, box.y + box.h);

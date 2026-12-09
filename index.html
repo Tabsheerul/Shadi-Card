@@ -19,20 +19,13 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=4" />
+  <link rel="stylesheet" href="styles.css?v=5" />
 
-  <!-- Direct MP4 Muxer (non-fragmented fastStart MP4 -> exact 00:27 in Android/iOS Gallery) -->
-  <script
-    src="https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.js"
-    crossorigin="anonymous"
-  ></script>
+  <!-- Direct MP4 Muxer (local bundle — non-fragmented fastStart MP4) -->
+  <script src="vendor/mp4-muxer.js"></script>
 
-  <!-- WebM duration fixer fallback -->
-  <script
-    src="https://unpkg.com/fix-webm-duration@1.0.6/fix-webm-duration.js"
-    crossorigin="anonymous"
-    defer
-  ></script>
+  <!-- WebM duration fixer fallback (local bundle) -->
+  <script src="vendor/fix-webm-duration.js" defer></script>
 </head>
 <body>
   <div class="studio-shell">
@@ -51,11 +44,11 @@
           <span class="jumper-num">01</span>
           <span>Page 1: Cover</span>
         </button>
-        <button type="button" class="jumper-btn" data-page="2" data-time="7.0">
+        <button type="button" class="jumper-btn" data-page="2" data-time="9.0">
           <span class="jumper-num">02</span>
           <span>Page 2: Invitation</span>
         </button>
-        <button type="button" class="jumper-btn" data-page="3" data-time="17.5">
+        <button type="button" class="jumper-btn" data-page="3" data-time="18.0">
           <span class="jumper-num">03</span>
           <span>Page 3: Programme</span>
         </button>
@@ -104,8 +97,8 @@
             />
             <div class="scrubber-ticks" aria-hidden="true">
               <span style="left: 0%">Cover</span>
-              <span style="left: 25.9%">Invitation (7.0s)</span>
-              <span style="left: 64.8%">Programme (17.5s)</span>
+              <span style="left: 33.3%">Invitation (9.0s)</span>
+              <span style="left: 66.7%">Programme (18.0s)</span>
             </div>
           </div>
 
@@ -202,6 +195,6 @@
     </main>
   </div>
 
-  <script type="module" src="js/app.js?v=4"></script>
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>
