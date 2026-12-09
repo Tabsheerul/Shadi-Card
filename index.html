@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#1b0306" />
   <title>Batul &amp; Amaan — Wedding Invitation</title>
   <link
     rel="icon"
@@ -18,7 +19,7 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=10" />
+  <link rel="stylesheet" href="styles.css?v=11" />
 
   <script src="vendor/mp4-muxer.js"></script>
   <script src="vendor/fix-webm-duration.js" defer></script>
@@ -185,12 +186,21 @@
         </p>
       </div>
 
+      <a
+        id="exportSaveFallbackLink"
+        class="export-save-link hidden"
+        href="#"
+        download="Wedding-Invitation.mp4"
+      >
+        Save Video Manually
+      </a>
+
       <button id="exportCloseBtn" type="button" class="export-close-btn hidden">
         Done
       </button>
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=10"></script>
+  <script type="module" src="js/app.js?v=11"></script>
 </body>
 </html>

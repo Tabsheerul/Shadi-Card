@@ -1,4 +1,6 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=10';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=11';
+
+let activeLowPowerPreview = false;
 
 export const TOTAL_DURATION = 27.0;
 export const TRANSITION_DURATION = 0.8;
@@ -462,7 +464,7 @@ function drawAnimatedFloral(
   ctx.rotate(curRot);
   ctx.scale((flipX ? -1 : 1) * curScale * breath, (flipY ? -1 : 1) * curScale * breath);
 
-  if (shadow) {
+  if (shadow && !activeLowPowerPreview) {
     ctx.shadowColor = 'rgba(18, 2, 5, 0.36)';
     ctx.shadowBlur = 18;
     ctx.shadowOffsetX = 6;
@@ -491,10 +493,12 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
 
   ctx.save();
   ctx.globalAlpha *= smoothstep(0, 0.85, reveal);
-  ctx.shadowColor = 'rgba(18, 2, 5, 0.28)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetX = 4;
-  ctx.shadowOffsetY = 6;
+  if (!activeLowPowerPreview) {
+    ctx.shadowColor = 'rgba(18, 2, 5, 0.28)';
+    ctx.shadowBlur = 14;
+    ctx.shadowOffsetX = 4;
+    ctx.shadowOffsetY = 6;
+  }
   ctx.drawImage(img, x, y, w, h);
   ctx.restore();
 }
@@ -1286,11 +1290,12 @@ export function getActivePageAtTime(timeSec) {
 export function renderInvitationFrame(ctx, assets, state, timeSec) {
   const t = Math.max(0, Math.min(TOTAL_DURATION, timeSec));
   const scale = ctx.canvas.width / CANVAS_W;
+  activeLowPowerPreview = Boolean(assets && assets.isLowEnd && !(state && state.isExporting));
 
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = activeLowPowerPreview ? 'medium' : 'high';
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
   const wipe1Start = PAGE1_END - TRANSITION_DURATION; // 6.20s -> 7.00s

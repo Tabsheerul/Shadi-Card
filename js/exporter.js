@@ -1,10 +1,14 @@
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=10';
+import { isLowEndDevice } from './assets.js?v=11';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=11';
 
 const EXPORT_FPS = 30;
 const VIDEO_BITRATE_1080P = 4_000_000; // ~13.5-14 MB total (fits safely under WhatsApp's 16 MB limit)
-const VIDEO_BITRATE_720P = 3_200_000;
+const VIDEO_BITRATE_720P = 3_000_000;
 
-const WEBM_FALLBACK_CANDIDATES = [
+const RECORDER_FALLBACK_CANDIDATES = [
+  'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+  'video/mp4;codecs=avc1,mp4a.40.2',
+  'video/mp4',
   'video/webm;codecs=vp9',
   'video/webm;codecs=vp8',
   'video/webm',
@@ -17,7 +21,7 @@ function hasWebCodecs() {
 export function selectSupportedMimeType() {
   if (hasWebCodecs()) return 'video/mp4';
   if (typeof MediaRecorder === 'undefined') return 'video/mp4';
-  for (const mime of WEBM_FALLBACK_CANDIDATES) {
+  for (const mime of RECORDER_FALLBACK_CANDIDATES) {
     if (MediaRecorder.isTypeSupported(mime)) return mime;
   }
   return 'video/mp4';
@@ -107,20 +111,29 @@ function triggerDownload(blob, filename) {
   setTimeout(() => {
     URL.revokeObjectURL(url);
     a.remove();
-  }, 5000);
+  }, 90_000);
+  return url;
 }
 
 async function pickAllH264Configs() {
   if (!hasWebCodecs()) return [];
 
-  const candidates = [
+  const configs1080 = [
     { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.4d0028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.42E028', width: 1080, height: 1920, bitrate: VIDEO_BITRATE_1080P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
+  ];
+
+  const configs720 = [
     { codec: 'avc1.42E01F', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
     { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
   ];
+
+  // Low-RAM / budget phones encode 720x1280 cleanly without OOM or UI freezes
+  const candidates = isLowEndDevice()
+    ? [...configs720, ...configs1080]
+    : [...configs1080, ...configs720];
 
   const supported = [];
   for (const cfg of candidates) {
@@ -311,7 +324,10 @@ async function runWebCodecsPass({
   const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 810 frames = 27.000s exact
   const i420Size = Math.floor((width * height * 3) / 2);
   const i420Buf = new Uint8Array(i420Size);
-  const qualityTag = width >= 1080 ? '1080p Full HD' : '720p HD';
+  const lowEnd = isLowEndDevice();
+  const maxQueue = lowEnd ? 3 : 6;
+  const uiInterval = lowEnd ? 6 : 3;
+  let lastYield = performance.now();
 
   for (let i = 0; i < totalFrames; i++) {
     if (encoderError) throw encoderError;
@@ -344,18 +360,19 @@ async function runWebCodecsPass({
     encoder.encode(frame, { keyFrame: i % EXPORT_FPS === 0 });
     frame.close();
 
-    while (encoder.encodeQueueSize > 8) {
+    while (encoder.encodeQueueSize > maxQueue) {
       if (encoderError) throw encoderError;
       await new Promise((r) => setTimeout(r, 12));
     }
 
-    if (i % 3 === 0 || i === totalFrames - 1) {
-      ctx.save();
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.drawImage(exportCanvas, 0, 0, canvas.width, canvas.height);
-      ctx.restore();
-
-      if (onTimeSync) onTimeSync(t);
+    if (i % uiInterval === 0 || i === totalFrames - 1) {
+      if (!lowEnd || i % (uiInterval * 2) === 0 || i === totalFrames - 1) {
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.drawImage(exportCanvas, 0, 0, canvas.width, canvas.height);
+        ctx.restore();
+        if (onTimeSync) onTimeSync(t);
+      }
 
       const pct = Math.min(96, Math.round(((i + 1) / totalFrames) * 96));
       const pageLabel =
@@ -367,6 +384,10 @@ async function runWebCodecsPass({
       onProgress(pct, `Creating ${pageLabel}…`);
 
       await new Promise((r) => setTimeout(r, 0));
+      lastYield = performance.now();
+    } else if (performance.now() - lastYield > 24) {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = performance.now();
     }
   }
 
@@ -449,13 +470,13 @@ async function runWebCodecsPass({
   const filename = buildVideoFilename(state.guestLine1, state.guestLine2, 'video/mp4');
 
   onProgress(100, `Video ready (${durLabel}) — Downloading…`);
-  triggerDownload(finalBlob, filename);
+  const downloadUrl = triggerDownload(finalBlob, filename);
 
-  return { filename, mimeType: 'video/mp4', sizeBytes: finalBlob.size };
+  return { filename, mimeType: 'video/mp4', sizeBytes: finalBlob.size, downloadUrl };
 }
 
 /**
- * Fallback Engine (only if WebCodecs is unavailable, e.g. non-localhost LAN HTTP).
+ * Fallback Engine (only if WebCodecs is unavailable, e.g. older iOS Safari / in-app WebView).
  */
 async function exportWithMediaRecorderFallback({
   canvas,
@@ -466,22 +487,28 @@ async function exportWithMediaRecorderFallback({
   onTimeSync,
   fallbackReason,
 }) {
-  if (!canvas.captureStream) {
-    throw new Error('Browser video export support nahi karta. Chrome ya Edge use karein.');
+  if (!canvas.captureStream || typeof MediaRecorder === 'undefined') {
+    throw new Error('This browser does not support video export. Please open in Chrome or Safari.');
   }
 
   let mimeType = '';
-  for (const m of WEBM_FALLBACK_CANDIDATES) {
+  for (const m of RECORDER_FALLBACK_CANDIDATES) {
     if (MediaRecorder.isTypeSupported(m)) {
       mimeType = m;
       break;
     }
   }
 
-  const options = { videoBitsPerSecond: 6_000_000 };
+  const options = { videoBitsPerSecond: VIDEO_BITRATE_720P };
   if (mimeType) options.mimeType = mimeType;
 
-  const stream = canvas.captureStream(EXPORT_FPS);
+  // Use 720x1280 offscreen canvas if preview canvas is higher-res so fallback never OOMs or exceeds 16 MB
+  const recCanvas = document.createElement('canvas');
+  recCanvas.width = 720;
+  recCanvas.height = 1280;
+  const recCtx = recCanvas.getContext('2d', { alpha: false });
+
+  const stream = recCanvas.captureStream(EXPORT_FPS);
   const videoTrack = stream.getVideoTracks()[0];
 
   // Route song directly into MediaStreamAudioDestinationNode (isolated from muted speaker output)
@@ -512,7 +539,7 @@ async function exportWithMediaRecorderFallback({
     recorder.onerror = (e) => reject(e.error || new Error('MediaRecorder error'));
   });
 
-  renderInvitationFrame(ctx, assets, state, 0);
+  renderInvitationFrame(recCtx, assets, state, 0);
   if (videoTrack && typeof videoTrack.requestFrame === 'function') {
     videoTrack.requestFrame();
   }
@@ -533,14 +560,14 @@ async function exportWithMediaRecorderFallback({
       const elapsedMs = performance.now() - startWall;
       const t = Math.min(TOTAL_DURATION, elapsedMs / 1000);
 
-      renderInvitationFrame(ctx, assets, state, t);
+      renderInvitationFrame(recCtx, assets, state, t);
       if (videoTrack && typeof videoTrack.requestFrame === 'function') {
         videoTrack.requestFrame();
       }
       if (onTimeSync) onTimeSync(t);
 
       const pct = Math.min(98, Math.round((elapsedMs / durationMs) * 98));
-      onProgress(pct, `Fallback (${fallbackReason}) — ${t.toFixed(1)}s / ${TOTAL_DURATION.toFixed(1)}s…`);
+      onProgress(pct, `Creating Video (${t.toFixed(0)}s / ${TOTAL_DURATION.toFixed(0)}s)…`);
 
       if (elapsedMs < durationMs) {
         requestAnimationFrame(step);
@@ -572,10 +599,10 @@ async function exportWithMediaRecorderFallback({
   }
 
   const filename = buildVideoFilename(state.guestLine1, state.guestLine2, actualMime);
-  onProgress(100, `Saved (${fallbackReason}) — ${filename}`);
-  triggerDownload(finalBlob, filename);
+  onProgress(100, `Video ready — ${filename}`);
+  const downloadUrl = triggerDownload(finalBlob, filename);
 
-  return { filename, mimeType: actualMime, sizeBytes: finalBlob.size };
+  return { filename, mimeType: actualMime, sizeBytes: finalBlob.size, downloadUrl };
 }
 
 export async function exportInvitationVideo(params) {

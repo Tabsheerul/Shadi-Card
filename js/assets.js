@@ -4,10 +4,33 @@
 
 export const CANVAS_W = 720;
 export const CANVAS_H = 1280;
-export const RENDER_SCALE = 1.5; // Native 1080x1920 Full HD backing resolution
-export const BACKDROP_W = Math.round(CANVAS_W * RENDER_SCALE);
-export const BACKDROP_H = Math.round(CANVAS_H * RENDER_SCALE);
 export const SEAM_X = 238; // ~33% split panel seam
+
+export function isLowEndDevice() {
+  const mem = typeof navigator !== 'undefined' ? navigator.deviceMemory : undefined;
+  const cores = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined;
+  if (typeof mem === 'number' && mem <= 4) return true;
+  if (typeof cores === 'number' && cores <= 4) return true;
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(max-width: 768px) and (pointer: coarse)').matches &&
+    typeof mem !== 'number'
+  ) {
+    // Unknown memory mobile/iOS device: use safe 720p tier when RAM isn't reported
+    return typeof cores === 'number' ? cores <= 6 : true;
+  }
+  return false;
+}
+
+function getBackdropSize(lowEnd) {
+  const scale = lowEnd ? 1.0 : 1.5;
+  return {
+    scale,
+    w: Math.round(CANVAS_W * scale),
+    h: Math.round(CANVAS_H * scale),
+  };
+}
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -71,12 +94,12 @@ function createSilkGrainPattern(w, h, alphaScale = 0.055) {
   return c;
 }
 
-function buildSplitBackdrop(silkTile) {
+function buildSplitBackdrop(silkTile, size) {
   const c = document.createElement('canvas');
-  c.width = BACKDROP_W;
-  c.height = BACKDROP_H;
+  c.width = size.w;
+  c.height = size.h;
   const ctx = c.getContext('2d');
-  ctx.scale(RENDER_SCALE, RENDER_SCALE);
+  ctx.scale(size.scale, size.scale);
 
   // 1. Left Ivory / Champagne Silk Panel
   const ivoryGrad = ctx.createLinearGradient(0, 0, SEAM_X, CANVAS_H);
@@ -138,12 +161,12 @@ function buildSplitBackdrop(silkTile) {
   return c;
 }
 
-function buildFullBurgundyBackdrop(silkTile) {
+function buildFullBurgundyBackdrop(silkTile, size) {
   const c = document.createElement('canvas');
-  c.width = BACKDROP_W;
-  c.height = BACKDROP_H;
+  c.width = size.w;
+  c.height = size.h;
   const ctx = c.getContext('2d');
-  ctx.scale(RENDER_SCALE, RENDER_SCALE);
+  ctx.scale(size.scale, size.scale);
 
   const bg = ctx.createLinearGradient(0, 0, CANVAS_W, CANVAS_H);
   bg.addColorStop(0, '#580813');
@@ -212,26 +235,30 @@ async function loadInvitationAudio(url, targetDuration = 27.0, targetSampleRate 
 }
 
 export async function loadStudioAssets() {
+  const lowEnd = isLowEndDevice();
+  const backdropSize = getBackdropSize(lowEnd);
+
   const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland, audio] =
     await Promise.all([
-      loadImage('assets/couple-cutout.png?v=10'),
-      loadImage('assets/urdu-dome-calligraphy.png?v=10'),
-      loadImage('assets/flowers/ref-seam-floral.png?v=10'),
-      loadImage('assets/flowers/burgundy-gold-cluster.png?v=10'),
-      loadImage('assets/flowers/burgundy-gold-corner.png?v=10'),
-      loadImage('assets/flowers/user-top-garland.png?v=10'),
-      loadInvitationAudio('assets/audio/invitation-song.mp3?v=10'),
+      loadImage('assets/couple-cutout.png?v=11'),
+      loadImage('assets/urdu-dome-calligraphy.png?v=11'),
+      loadImage('assets/flowers/ref-seam-floral.png?v=11'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png?v=11'),
+      loadImage('assets/flowers/burgundy-gold-corner.png?v=11'),
+      loadImage('assets/flowers/user-top-garland.png?v=11'),
+      loadInvitationAudio('assets/audio/invitation-song.mp3?v=11'),
       ensureFontsReady(),
     ]);
 
   const silkTile = createSilkGrainPattern(240, 240, 0.055);
-  const splitBackdrop = buildSplitBackdrop(silkTile);
-  const fullBurgundyBackdrop = buildFullBurgundyBackdrop(silkTile);
+  const splitBackdrop = buildSplitBackdrop(silkTile, backdropSize);
+  const fullBurgundyBackdrop = buildFullBurgundyBackdrop(silkTile, backdropSize);
 
   return {
     couple,
     urduCalligraphy,
     audio,
+    isLowEnd: lowEnd,
     flowers: {
       refSeamFloral,
       bgCluster,

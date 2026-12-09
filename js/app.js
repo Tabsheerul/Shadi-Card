@@ -1,14 +1,14 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=10';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=11';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=10';
-import { exportInvitationVideo } from './exporter.js?v=10';
+} from './renderer.js?v=11';
+import { exportInvitationVideo } from './exporter.js?v=11';
 
 const canvas = document.getElementById('inviteCanvas');
-const ctx = canvas.getContext('2d');
+const ctx = canvas.getContext('2d', { alpha: false });
 const loadingOverlay = document.getElementById('assetLoadingOverlay');
 
 const playPauseBtn = document.getElementById('playPauseBtn');
@@ -31,6 +31,7 @@ const exportProgressRing = document.getElementById('exportProgressRing');
 const exportStatusText = document.getElementById('exportStatusText');
 const exportPercentText = document.getElementById('exportPercentText');
 const exportWarningBox = document.getElementById('exportWarningBox');
+const exportSaveFallbackLink = document.getElementById('exportSaveFallbackLink');
 const exportCloseBtn = document.getElementById('exportCloseBtn');
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 50;
@@ -312,13 +313,19 @@ function bindEvents() {
     exportBanner.classList.remove('hidden');
     exportRingLoader.classList.remove('is-complete', 'is-error');
     exportWarningBox.classList.remove('hidden');
+    if (exportSaveFallbackLink) exportSaveFallbackLink.classList.add('hidden');
     exportCloseBtn.classList.add('hidden');
     setExportRingPercent(0);
     exportStatusText.textContent = 'Preparing your video…';
 
+    let wakeLock = null;
+    if (navigator.wakeLock && typeof navigator.wakeLock.request === 'function') {
+      wakeLock = await navigator.wakeLock.request('screen').catch(() => null);
+    }
+
     let failed = false;
     try {
-      await exportInvitationVideo({
+      const result = await exportInvitationVideo({
         canvas,
         ctx,
         assets,
@@ -337,6 +344,11 @@ function bindEvents() {
       exportPercentText.textContent = '✓';
       exportStatusText.textContent = 'Video Downloaded!';
       exportWarningBox.classList.add('hidden');
+      if (exportSaveFallbackLink && result && result.downloadUrl) {
+        exportSaveFallbackLink.href = result.downloadUrl;
+        exportSaveFallbackLink.download = result.filename || 'Wedding-Invitation.mp4';
+        exportSaveFallbackLink.classList.remove('hidden');
+      }
       exportCloseBtn.classList.remove('hidden');
     } catch (err) {
       failed = true;
@@ -346,18 +358,14 @@ function bindEvents() {
       exportWarningBox.classList.add('hidden');
       exportCloseBtn.classList.remove('hidden');
     } finally {
+      if (wakeLock && typeof wakeLock.release === 'function') {
+        wakeLock.release().catch(() => {});
+      }
       state.isExporting = false;
       state.isPlaying = wasPlaying;
       lastFrameTs = null;
       setControlsLocked(false);
       if (state.isPlaying) startPreviewAudio(state.currentTime, true);
-      if (!failed) {
-        setTimeout(() => {
-          if (!state.isExporting) {
-            exportBanner.classList.add('hidden');
-          }
-        }, 3500);
-      }
     }
   });
 }
@@ -368,6 +376,11 @@ async function init() {
 
   try {
     assets = await loadStudioAssets();
+    // Use lighter 720x1280 preview canvas on low-end/mobile phones to keep playback butter-smooth
+    if (assets.isLowEnd) {
+      canvas.width = CANVAS_W;
+      canvas.height = CANVAS_H;
+    }
     loadingOverlay.classList.add('hidden');
     syncAudioMuteUI();
     drawCurrent();
