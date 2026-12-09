@@ -1,11 +1,11 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=8';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=10';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=8';
-import { exportInvitationVideo } from './exporter.js?v=8';
+} from './renderer.js?v=10';
+import { exportInvitationVideo } from './exporter.js?v=10';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d');
@@ -14,6 +14,8 @@ const loadingOverlay = document.getElementById('assetLoadingOverlay');
 const playPauseBtn = document.getElementById('playPauseBtn');
 const playPauseIcon = document.getElementById('playPauseIcon');
 const replayBtn = document.getElementById('replayBtn');
+const audioMuteBtn = document.getElementById('audioMuteBtn');
+const audioMuteIcon = document.getElementById('audioMuteIcon');
 const scrubber = document.getElementById('timelineScrubber');
 const timecodeDisplay = document.getElementById('timecodeDisplay');
 
@@ -55,6 +57,67 @@ let assets = null;
 let lastFrameTs = null;
 let rafId = null;
 
+// Preview audio playback (independent of export engine)
+let previewMuted = false;
+let previewAudioCtx = null;
+let previewGainNode = null;
+let previewSourceNode = null;
+
+function stopPreviewAudio() {
+  if (previewSourceNode) {
+    try {
+      previewSourceNode.stop();
+    } catch (_e) {
+      // Ignore already stopped source
+    }
+    previewSourceNode.disconnect();
+    previewSourceNode = null;
+  }
+}
+
+function syncAudioMuteUI() {
+  if (!audioMuteBtn) return;
+  audioMuteBtn.classList.toggle('muted', previewMuted);
+  if (audioMuteIcon) {
+    audioMuteIcon.textContent = previewMuted ? '🔇' : '🔊';
+  }
+  if (previewGainNode && previewAudioCtx) {
+    previewGainNode.gain.setValueAtTime(previewMuted ? 0 : 1, previewAudioCtx.currentTime);
+  }
+}
+
+async function startPreviewAudio(offsetSec, allowResume = false) {
+  if (!assets || !assets.audio || !assets.audio.buffer) return;
+  if (!state.isPlaying || state.isExporting) {
+    stopPreviewAudio();
+    return;
+  }
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  if (!AudioCtx) return;
+
+  if (!previewAudioCtx) {
+    previewAudioCtx = new AudioCtx();
+    previewGainNode = previewAudioCtx.createGain();
+    previewGainNode.connect(previewAudioCtx.destination);
+  }
+
+  if (allowResume && previewAudioCtx.state === 'suspended') {
+    await previewAudioCtx.resume().catch(() => {});
+  }
+  if (previewAudioCtx.state !== 'running') return;
+
+  syncAudioMuteUI();
+  stopPreviewAudio();
+
+  const offset = Math.max(0, Math.min(TOTAL_DURATION - 0.05, offsetSec));
+  const src = previewAudioCtx.createBufferSource();
+  src.buffer = assets.audio.buffer;
+  src.connect(previewGainNode);
+  src.start(0, offset);
+  previewSourceNode = src;
+}
+
 function formatTimecode(sec) {
   const clamped = Math.max(0, Math.min(TOTAL_DURATION, sec));
   const mins = Math.floor(clamped / 60);
@@ -92,6 +155,7 @@ function tickPlayback(now) {
       state.currentTime += dt;
       if (state.currentTime >= TOTAL_DURATION) {
         state.currentTime = 0;
+        startPreviewAudio(0, false);
       }
     }
     lastFrameTs = now;
@@ -105,6 +169,7 @@ function tickPlayback(now) {
 function setControlsLocked(locked) {
   playPauseBtn.disabled = locked;
   replayBtn.disabled = locked;
+  if (audioMuteBtn) audioMuteBtn.disabled = locked;
   scrubber.disabled = locked;
   exportBtn.disabled = locked;
   guestLine1Input.disabled = locked;
@@ -135,11 +200,24 @@ function hitTestPage3(pt) {
 }
 
 function bindEvents() {
+  const unlockAudioOnFirstGesture = () => {
+    if (state.isPlaying && !state.isExporting && !previewSourceNode) {
+      startPreviewAudio(state.currentTime, true);
+    }
+  };
+  document.addEventListener('pointerdown', unlockAudioOnFirstGesture, { passive: true });
+  document.addEventListener('keydown', unlockAudioOnFirstGesture, { passive: true });
+
   playPauseBtn.addEventListener('click', () => {
     if (state.isExporting) return;
     state.isPlaying = !state.isPlaying;
     lastFrameTs = null;
     syncTransportUI();
+    if (state.isPlaying) {
+      startPreviewAudio(state.currentTime, true);
+    } else {
+      stopPreviewAudio();
+    }
   });
 
   replayBtn.addEventListener('click', () => {
@@ -148,12 +226,24 @@ function bindEvents() {
     state.isPlaying = true;
     lastFrameTs = null;
     drawCurrent();
+    startPreviewAudio(0, true);
   });
+
+  if (audioMuteBtn) {
+    audioMuteBtn.addEventListener('click', () => {
+      previewMuted = !previewMuted;
+      syncAudioMuteUI();
+      if (state.isPlaying && !state.isExporting && !previewMuted) {
+        startPreviewAudio(state.currentTime, true);
+      }
+    });
+  }
 
   scrubber.addEventListener('input', () => {
     if (state.isExporting) return;
     state.isPlaying = false;
     state.currentTime = parseFloat(scrubber.value) || 0;
+    stopPreviewAudio();
     drawCurrent();
   });
 
@@ -165,6 +255,7 @@ function bindEvents() {
       state.isPlaying = true;
       lastFrameTs = null;
       drawCurrent();
+      startPreviewAudio(targetTime, true);
     });
   });
 
@@ -215,6 +306,7 @@ function bindEvents() {
     state.isExporting = true;
     const wasPlaying = state.isPlaying;
     state.isPlaying = false;
+    stopPreviewAudio();
     setControlsLocked(true);
 
     exportBanner.classList.remove('hidden');
@@ -258,6 +350,7 @@ function bindEvents() {
       state.isPlaying = wasPlaying;
       lastFrameTs = null;
       setControlsLocked(false);
+      if (state.isPlaying) startPreviewAudio(state.currentTime, true);
       if (!failed) {
         setTimeout(() => {
           if (!state.isExporting) {
@@ -276,7 +369,9 @@ async function init() {
   try {
     assets = await loadStudioAssets();
     loadingOverlay.classList.add('hidden');
+    syncAudioMuteUI();
     drawCurrent();
+    startPreviewAudio(0, false);
     rafId = requestAnimationFrame(tickPlayback);
   } catch (err) {
     loadingOverlay.innerHTML = `<p style="color:#ff9b9b">Error loading assets: ${err.message}</p>`;

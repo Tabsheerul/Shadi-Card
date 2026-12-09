@@ -1,8 +1,8 @@
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=8';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=10';
 
 const EXPORT_FPS = 30;
-const VIDEO_BITRATE_1080P = 5_500_000; // ~11-13 MB total (fits comfortably under WhatsApp's 16 MB mobile limit)
-const VIDEO_BITRATE_720P = 4_000_000;
+const VIDEO_BITRATE_1080P = 4_000_000; // ~13.5-14 MB total (fits safely under WhatsApp's 16 MB limit)
+const VIDEO_BITRATE_720P = 3_200_000;
 
 const WEBM_FALLBACK_CANDIDATES = [
   'video/webm;codecs=vp9',
@@ -370,20 +370,52 @@ async function runWebCodecsPass({
     }
   }
 
-  // Encode exact silent AAC audio stream matching 27.0s duration
+  // Encode exact 27.0s song audio (or silence fallback) directly from raw PCM — independent of device speaker volume
   if (audioEncoder && audioConfig) {
-    onProgress(97, 'Finalizing video…');
+    onProgress(97, 'Adding music & finalizing video…');
     const sr = audioConfig.sampleRate;
     const ch = audioConfig.numberOfChannels;
     const totalSamples = Math.round(TOTAL_DURATION * sr);
     const chunkFrames = 1024;
-    const silentData = new Float32Array(chunkFrames * ch);
 
+    let channelArrays = null;
+    if (assets.audio && assets.audio.buffer) {
+      let srcBuffer = assets.audio.buffer;
+      if (srcBuffer.sampleRate !== sr || srcBuffer.numberOfChannels !== ch) {
+        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (OfflineCtx) {
+          const resampleCtx = new OfflineCtx(ch, totalSamples, sr);
+          const bs = resampleCtx.createBufferSource();
+          bs.buffer = srcBuffer;
+          bs.connect(resampleCtx.destination);
+          bs.start(0, 0, TOTAL_DURATION);
+          srcBuffer = await resampleCtx.startRendering();
+        }
+      }
+      channelArrays = [];
+      for (let c = 0; c < ch; c++) {
+        channelArrays.push(srcBuffer.getChannelData(Math.min(c, srcBuffer.numberOfChannels - 1)));
+      }
+    }
+
+    const silentData = new Float32Array(chunkFrames * ch);
     for (let sampleOffset = 0; sampleOffset < totalSamples; sampleOffset += chunkFrames) {
       if (encoderError) throw encoderError;
       const framesInChunk = Math.min(chunkFrames, totalSamples - sampleOffset);
-      const dataSlice =
-        framesInChunk === chunkFrames ? silentData : new Float32Array(framesInChunk * ch);
+      let dataSlice;
+      if (channelArrays) {
+        dataSlice = new Float32Array(framesInChunk * ch);
+        for (let c = 0; c < ch; c++) {
+          const chData = channelArrays[c];
+          const available = Math.max(0, Math.min(framesInChunk, chData.length - sampleOffset));
+          if (available > 0) {
+            dataSlice.set(chData.subarray(sampleOffset, sampleOffset + available), c * framesInChunk);
+          }
+        }
+      } else {
+        dataSlice = framesInChunk === chunkFrames ? silentData : new Float32Array(framesInChunk * ch);
+      }
+
       const tsUs = Math.round((sampleOffset * 1_000_000) / sr);
       const audioData = new AudioData({
         format: 'f32-planar',
@@ -451,6 +483,22 @@ async function exportWithMediaRecorderFallback({
 
   const stream = canvas.captureStream(EXPORT_FPS);
   const videoTrack = stream.getVideoTracks()[0];
+
+  // Route song directly into MediaStreamAudioDestinationNode (isolated from muted speaker output)
+  let fallbackAudioCtx = null;
+  let fallbackAudioSrc = null;
+  if (assets.audio && assets.audio.buffer) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      fallbackAudioCtx = new AudioCtx({ sampleRate: 48000 });
+      const dest = fallbackAudioCtx.createMediaStreamDestination();
+      fallbackAudioSrc = fallbackAudioCtx.createBufferSource();
+      fallbackAudioSrc.buffer = assets.audio.buffer;
+      fallbackAudioSrc.connect(dest);
+      dest.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    }
+  }
+
   const recorder = new MediaRecorder(stream, options);
   const actualMime = recorder.mimeType || mimeType || 'video/webm';
   const chunks = [];
@@ -471,6 +519,12 @@ async function exportWithMediaRecorderFallback({
   if (onTimeSync) onTimeSync(0);
 
   recorder.start(250);
+  if (fallbackAudioCtx && fallbackAudioSrc) {
+    if (fallbackAudioCtx.state === 'suspended') {
+      await fallbackAudioCtx.resume().catch(() => {});
+    }
+    fallbackAudioSrc.start(0, 0, TOTAL_DURATION);
+  }
   const durationMs = TOTAL_DURATION * 1000;
   const startWall = performance.now();
 
@@ -497,6 +551,16 @@ async function exportWithMediaRecorderFallback({
     requestAnimationFrame(step);
   });
 
+  if (fallbackAudioSrc) {
+    try {
+      fallbackAudioSrc.stop();
+    } catch (_e) {
+      // Ignore already stopped
+    }
+  }
+  if (fallbackAudioCtx) {
+    await fallbackAudioCtx.close().catch(() => {});
+  }
   if (recorder.state !== 'inactive') recorder.stop();
   await stoppedPromise;
   stream.getTracks().forEach((track) => track.stop());

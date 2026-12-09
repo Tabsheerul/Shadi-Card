@@ -179,15 +179,48 @@ function buildFullBurgundyBackdrop(silkTile) {
   return c;
 }
 
+async function loadInvitationAudio(url, targetDuration = 27.0, targetSampleRate = 48000) {
+  try {
+    const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    if (!OfflineCtx) return null;
+
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const arrayBuf = await res.arrayBuffer();
+
+    const targetSamples = Math.round(targetDuration * targetSampleRate);
+    const decodeCtx = new OfflineCtx(2, targetSamples, targetSampleRate);
+    const decoded = await decodeCtx.decodeAudioData(arrayBuf.slice(0));
+
+    // Re-render into an exact 48kHz stereo buffer cleanly without relying on speaker/output volume
+    const renderCtx = new OfflineCtx(2, targetSamples, targetSampleRate);
+    const src = renderCtx.createBufferSource();
+    src.buffer = decoded;
+    src.connect(renderCtx.destination);
+    src.start(0, 0, targetDuration);
+
+    const rendered = await renderCtx.startRendering();
+    return {
+      buffer: rendered,
+      sampleRate: rendered.sampleRate,
+      numberOfChannels: rendered.numberOfChannels,
+      duration: targetDuration,
+    };
+  } catch (_err) {
+    return null;
+  }
+}
+
 export async function loadStudioAssets() {
-  const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland] =
+  const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland, audio] =
     await Promise.all([
-      loadImage('assets/couple-cutout.png?v=8'),
-      loadImage('assets/urdu-dome-calligraphy.png?v=8'),
-      loadImage('assets/flowers/ref-seam-floral.png?v=8'),
-      loadImage('assets/flowers/burgundy-gold-cluster.png?v=8'),
-      loadImage('assets/flowers/burgundy-gold-corner.png?v=8'),
-      loadImage('assets/flowers/user-top-garland.png?v=8'),
+      loadImage('assets/couple-cutout.png?v=10'),
+      loadImage('assets/urdu-dome-calligraphy.png?v=10'),
+      loadImage('assets/flowers/ref-seam-floral.png?v=10'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png?v=10'),
+      loadImage('assets/flowers/burgundy-gold-corner.png?v=10'),
+      loadImage('assets/flowers/user-top-garland.png?v=10'),
+      loadInvitationAudio('assets/audio/invitation-song.mp3?v=10'),
       ensureFontsReady(),
     ]);
 
@@ -198,6 +231,7 @@ export async function loadStudioAssets() {
   return {
     couple,
     urduCalligraphy,
+    audio,
     flowers: {
       refSeamFloral,
       bgCluster,

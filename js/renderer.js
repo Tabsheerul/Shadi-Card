@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=8';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=10';
 
 export const TOTAL_DURATION = 27.0;
 export const TRANSITION_DURATION = 0.8;

@@ -310,6 +310,10 @@ body {
   cursor: not-allowed;
 }
 
+.icon-btn.muted {
+  opacity: 0.62;
+}
+
 #timelineScrubber {
   flex: 1;
   min-width: 0;
