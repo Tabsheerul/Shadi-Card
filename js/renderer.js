@@ -246,11 +246,17 @@ function drawMughalDomeEmblem(ctx, img, cx, topY, globalT = 0) {
   ctx.save();
   const targetH = 148;
   const targetW = (img.width / img.height) * targetH;
-  const x = cx - targetW * 0.5;
   const breath = 1 + Math.sin(globalT * 1.1) * 0.01;
 
   // Soft warm ambient glow behind calligraphy
-  const glow = ctx.createRadialGradient(cx, topY + targetH * 0.52, 8, cx, topY + targetH * 0.52, targetW * 0.72);
+  const glow = ctx.createRadialGradient(
+    cx,
+    topY + targetH * 0.52,
+    8,
+    cx,
+    topY + targetH * 0.52,
+    targetW * 0.72
+  );
   glow.addColorStop(0, 'rgba(226, 184, 91, 0.16)');
   glow.addColorStop(1, 'rgba(226, 184, 91, 0)');
   ctx.fillStyle = glow;
@@ -268,7 +274,7 @@ function drawMughalDomeEmblem(ctx, img, cx, topY, globalT = 0) {
 }
 
 /**
- * Draws an Awwwards-grade botanical floral heart crest monogram with initials B & A.
+ * Draws a botanical floral heart crest monogram with initials B & A.
  */
 function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
   ctx.save();
@@ -316,7 +322,7 @@ function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
   traceHeart(0.88, 3);
   ctx.stroke();
 
-  // 3. Botanical Floral Leaves & Pearl Berries hugging the lower-left & upper-right heart curves
+  // 3. Botanical Floral Leaves & Pearl Berries hugging the heart curves
   const drawLeaf = (x, y, ang, len, wid, filled = true) => {
     ctx.save();
     ctx.translate(x, y);
@@ -336,7 +342,6 @@ function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
     ctx.restore();
   };
 
-  // Symmetrical floral leaf sprays sweeping along both sides of the heart
   const sprayCoords = [
     [-46, -12, -2.05, 13, 4.0, true],
     [-48, 2, -2.55, 12, 3.8, false],
@@ -350,7 +355,6 @@ function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
     for (const [lx, ly, ang, len, wid, filled] of sprayCoords) {
       drawLeaf(lx, ly, ang, len, wid, filled);
     }
-    // Delicate pearl berries
     for (const [bx, by] of [
       [-54, -4],
       [-45, 24],
@@ -364,7 +368,7 @@ function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
     ctx.restore();
   }
 
-  // 4. Delicate 5-petal gold rosette blossom at top cleft & small accent at bottom tip
+  // 4. Delicate 5-petal gold rosette blossom at top cleft & bottom tip
   const drawRosette = (rx, ry, sc) => {
     ctx.save();
     ctx.translate(rx, ry);
@@ -409,24 +413,32 @@ function drawFloralHeartMonogram(ctx, cx, cy, globalT = 0) {
  * Draws an animated burgundy-and-gold botanical floral PNG with staggered bloom-in
  * scale/unfurl rotation, gentle drift entrance, and continuous breathing/sway motion.
  */
-function drawAnimatedFloral(ctx, img, x, y, w, h, {
-  localT = 10,
-  globalT = 0,
-  startT = 0,
-  duration = 1.0,
-  enterDx = 0,
-  enterDy = 0,
-  enterRot = 0.09,
-  startScale = 0.72,
-  swayAmp = 0.018,
-  breathAmp = 0.014,
-  flipX = false,
-  flipY = false,
-  rotation = 0,
-  alpha = 1,
-  shadow = true,
-  phase = 0,
-} = {}) {
+function drawAnimatedFloral(
+  ctx,
+  img,
+  x,
+  y,
+  w,
+  h,
+  {
+    localT = 10,
+    globalT = 0,
+    startT = 0,
+    duration = 1.0,
+    enterDx = 0,
+    enterDy = 0,
+    enterRot = 0.09,
+    startScale = 0.72,
+    swayAmp = 0.018,
+    breathAmp = 0.014,
+    flipX = false,
+    flipY = false,
+    rotation = 0,
+    alpha = 1,
+    shadow = true,
+    phase = 0,
+  } = {}
+) {
   const raw = clamp01((localT - startT) / duration);
   if (raw <= 0.001) return;
 
@@ -463,7 +475,7 @@ function drawAnimatedFloral(ctx, img, x, y, w, h, {
 
 /**
  * Draws the split-seam reference floral cascade aligned pixel-accurately to SEAM_X,
- * revealing with a smooth botanical fade + subtle float (zero harsh clip slice).
+ * revealing with a smooth botanical fade + subtle float.
  */
 function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
   const reveal = easeOutCubic(clamp01(localT / 1.05));
@@ -471,7 +483,6 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
 
   const w = img.width * scale;
   const h = img.height * scale;
-  // Internal seam of ref-seam-floral.png is at x=248 of 322 -> aligns cleanly to SEAM_X without clipping left leaf
   const x = SEAM_X - 248 * scale;
   const breathY = Math.sin(globalT * 0.95) * 3.0 * reveal;
   const floatDy = -12 * (1 - reveal);
@@ -491,13 +502,13 @@ function drawSeamReferenceFloral(ctx, img, localT, globalT, scale = 0.96) {
  * PAGE 1: COVER (0.0s to 7.0s)
  * ========================================================================== */
 function renderPage1(ctx, assets, state, localT, globalT) {
-  ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0);
+  ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
   // Left Ivory Panel + Seam: Complete Extracted Reference Split-Seam Floral Pattern
   drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.96);
 
-  // Unified 2-flower bouquet bridging lower-mid seam down to the bottom corner (angled right-ward)
+  // Unified 2-flower bouquet bridging lower-mid seam down to the bottom corner
   drawAnimatedFloral(ctx, assets.flowers.bgCluster, 62, 742, 192, 175, {
     localT,
     globalT,
@@ -525,7 +536,7 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     phase: 2.3,
   });
 
-  // Bottom-left floral corner flush to the bottom edge (zero bottom gap)
+  // Bottom-left floral corner flush to the bottom edge
   drawAnimatedFloral(ctx, assets.flowers.bgCorner, -36, CANVAS_H - 270, 286, 292, {
     localT,
     globalT,
@@ -547,7 +558,7 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     drawMughalDomeEmblem(ctx, assets.urduCalligraphy, cx, 58, globalT);
   });
 
-  // 2. Couple Names: Batul / weds / Amaan (with traveling gold shimmer & clean flanking rules around "weds")
+  // 2. Couple Names: Batul / weds / Amaan
   withReveal(ctx, localT, 0.85, 0.95, () => {
     drawShimmerGoldText(ctx, 'Batul', cx, 272, '400 76px "Great Vibes", cursive', 150, globalT, 0.0);
 
@@ -558,7 +569,6 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     ctx.fillStyle = '#FAF5EC';
     ctx.fillText('weds', cx, 336);
 
-    // Flanking metallic-gold rules leaving wide open center for "weds"
     ctx.strokeStyle = createGoldGradient(ctx, cx - 142, 336, cx + 142, 336);
     ctx.lineWidth = 1.2;
     ctx.beginPath();
@@ -623,7 +633,6 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     ctx.shadowBlur = 4;
     ctx.fillText('To,', 322, 594);
 
-    // 2 Centered Delicate Metallic-Gold Underlines
     ctx.lineWidth = 1.15;
     ctx.strokeStyle = lineFadeGold(608);
     ctx.beginPath();
@@ -637,7 +646,6 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     ctx.lineTo(lineEnd, 668);
     ctx.stroke();
 
-    // Live Guest Name Lines in refined calligraphic italic typography
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
@@ -692,7 +700,7 @@ function renderPage1(ctx, assets, state, localT, globalT) {
     drawFloralHeartMonogram(ctx, 604, 1130, globalT);
   });
 
-  // Twinkling gold starlight glints around florals, Mughal dome & monogram
+  // Twinkling gold starlight glints
   drawStarlightGlints(ctx, globalT, [
     { x: 185, y: 205, size: 7, freq: 1.7, phase: 0.2 },
     { x: 215, y: 495, size: 8, freq: 1.4, phase: 1.8 },
@@ -705,13 +713,13 @@ function renderPage1(ctx, assets, state, localT, globalT) {
  * PAGE 2: MAIN INVITATION (7.0s to 17.5s)
  * ========================================================================== */
 function renderPage2(ctx, assets, _state, localT, globalT) {
-  ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0);
+  ctx.drawImage(assets.backdrops.splitBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, false);
 
   // Left Ivory Panel + Seam: Complete Extracted Reference Split-Seam Floral Pattern
   drawSeamReferenceFloral(ctx, assets.flowers.refSeamFloral, localT, globalT, 0.96);
 
-  // Unified 2-flower hand-tied bouquet curving gracefully above the couple (shifted down & right-angled)
+  // Unified 2-flower hand-tied bouquet curving above the couple
   drawAnimatedFloral(ctx, assets.flowers.bgCluster, 56, 704, 174, 159, {
     localT,
     globalT,
@@ -739,7 +747,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     phase: 2.5,
   });
 
-  // Real Extracted Bride & Groom PNG standing flush at bottom-left (zero bottom gap)
+  // Real Extracted Bride & Groom PNG standing flush at bottom-left
   withReveal(ctx, localT, 0.15, 0.95, () => {
     const coupleImg = assets.couple;
     const targetH = 342;
@@ -749,7 +757,6 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     const breath = 1 + Math.sin(globalT * 1.1) * 0.005;
 
     ctx.save();
-    // Subtle natural ambient shadow behind/around feet
     const gShadow = ctx.createRadialGradient(
       cx + targetW * 0.52,
       CANVAS_H - 12,
@@ -766,7 +773,6 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.ellipse(cx + targetW * 0.52, CANVAS_H - 10, targetW * 0.48, 20, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Draw real couple PNG grounded flush at the bottom edge
     ctx.translate(cx + targetW * 0.5, cy + targetH);
     ctx.scale(breath, breath);
     ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
@@ -886,7 +892,6 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.font = 'italic 600 20px "Cormorant Garamond", serif';
     ctx.fillText('In sha Allah On', rx, 540);
 
-    // Framed Date Showcase: Friday | 18 | December 2026
     const goldRule = createGoldGradient(ctx, 298, 575, 686, 650);
     ctx.strokeStyle = goldRule;
     ctx.lineWidth = 1.2;
@@ -910,12 +915,10 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.font = '700 62px "Cinzel", serif';
     ctx.fillText('18', rx, 607);
 
-    // Timing
     ctx.fillStyle = '#F9E6B3';
     ctx.font = '600 15px "Montserrat", sans-serif';
     ctx.fillText('Nikah: 02:00 pm  •  Lunch: 01:30 pm', rx, 676);
 
-    // Venue
     ctx.fillStyle = '#FAF5EC';
     ctx.font = '600 14.5px "Montserrat", sans-serif';
     ctx.fillText('Venue: Apna Marriage Hall,', rx, 720);
@@ -924,14 +927,13 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.restore();
   });
 
-  // 6. Clean Two-Column Footer (RSVP & With Regards — natural editorial layout without heavy border box)
+  // 6. Clean Two-Column Footer (RSVP & With Regards)
   withReveal(ctx, localT, 4.65, 0.95, () => {
     ctx.save();
     const cardX = 324;
     const cardY = 824;
     const dividerX = cardX + 148;
 
-    // Subtle hairline vertical divider between RSVP and With Regards
     ctx.strokeStyle = 'rgba(226, 184, 91, 0.38)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -944,7 +946,6 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
     ctx.shadowColor = 'rgba(0, 0, 0, 0.48)';
     ctx.shadowBlur = 4;
 
-    // Left Column: RSVP -
     const lx = cardX;
     ctx.fillStyle = '#F9E6B3';
     ctx.font = 'italic 600 17px "Cormorant Garamond", serif';
@@ -963,7 +964,6 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
       ctx.fillText(line, lx, cardY + 54 + idx * 27);
     });
 
-    // Right Column: With Regards -
     const rxCol = dividerX + 16;
     ctx.fillStyle = '#F9E6B3';
     ctx.font = 'italic 600 17px "Cormorant Garamond", serif';
@@ -1007,7 +1007,7 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
  * PAGE 3: PROGRAMME & INTERACTIVE TICK BOXES (17.5s to 27.0s)
  * ========================================================================== */
 function renderPage3(ctx, assets, state, localT, globalT) {
-  ctx.drawImage(assets.backdrops.fullBurgundyBackdrop, 0, 0);
+  ctx.drawImage(assets.backdrops.fullBurgundyBackdrop, 0, 0, CANVAS_W, CANVAS_H);
   drawBokehAndDust(ctx, globalT, true);
 
   // Animated User-Provided Top Floral Garland spanning cleanly across the top
@@ -1149,7 +1149,6 @@ function renderPage3(ctx, assets, state, localT, globalT) {
       ctx.fill();
       ctx.stroke();
 
-      // Checkbox circle/badge on left side of pill
       const cbX = box.x + 30;
       const cbY = box.y + box.h * 0.5;
       ctx.shadowBlur = 0;
@@ -1194,38 +1193,49 @@ function renderPage3(ctx, assets, state, localT, globalT) {
 }
 
 /**
- * Offscreen canvases for smooth 0.80s book-fold page-turn wipe transitions.
+ * Offscreen canvases for smooth 0.80s book-fold page-turn wipe transitions at native scale.
  */
 let offscreenPrev = null;
 let offscreenNext = null;
 
-function getOffscreenPair() {
-  if (!offscreenPrev) {
-    offscreenPrev = document.createElement('canvas');
-    offscreenPrev.width = CANVAS_W;
-    offscreenPrev.height = CANVAS_H;
+function getOffscreenPair(scale = 1) {
+  const targetW = Math.round(CANVAS_W * scale);
+  const targetH = Math.round(CANVAS_H * scale);
+
+  if (!offscreenPrev) offscreenPrev = document.createElement('canvas');
+  if (!offscreenNext) offscreenNext = document.createElement('canvas');
+
+  if (offscreenPrev.width !== targetW || offscreenPrev.height !== targetH) {
+    offscreenPrev.width = targetW;
+    offscreenPrev.height = targetH;
   }
-  if (!offscreenNext) {
-    offscreenNext = document.createElement('canvas');
-    offscreenNext.width = CANVAS_W;
-    offscreenNext.height = CANVAS_H;
+  if (offscreenNext.width !== targetW || offscreenNext.height !== targetH) {
+    offscreenNext.width = targetW;
+    offscreenNext.height = targetH;
   }
-  return {
-    prevCtx: offscreenPrev.getContext('2d'),
-    nextCtx: offscreenNext.getContext('2d'),
-  };
+
+  const prevCtx = offscreenPrev.getContext('2d');
+  const nextCtx = offscreenNext.getContext('2d');
+  prevCtx.setTransform(scale, 0, 0, scale, 0, 0);
+  nextCtx.setTransform(scale, 0, 0, scale, 0, 0);
+  prevCtx.imageSmoothingEnabled = true;
+  prevCtx.imageSmoothingQuality = 'high';
+  nextCtx.imageSmoothingEnabled = true;
+  nextCtx.imageSmoothingQuality = 'high';
+
+  return { prevCtx, nextCtx };
 }
 
 function drawBookFoldWipe(ctx, prevCanvas, nextCanvas, rawProgress) {
   const p = easeInOutCubic(rawProgress);
   const foldX = CANVAS_W * (1 - p);
 
-  // 1. Incoming page underneath with subtle luxury depth scale (0.96 -> 1.0)
+  // 1. Incoming page underneath with subtle luxury depth scale (0.965 -> 1.0)
   const bgScale = 0.965 + 0.035 * p;
   ctx.save();
   ctx.translate(CANVAS_W * 0.5, CANVAS_H * 0.5);
   ctx.scale(bgScale, bgScale);
-  ctx.drawImage(nextCanvas, -CANVAS_W * 0.5, -CANVAS_H * 0.5);
+  ctx.drawImage(nextCanvas, -CANVAS_W * 0.5, -CANVAS_H * 0.5, CANVAS_W, CANVAS_H);
   ctx.restore();
 
   // Dim incoming page slightly under the departing sheet
@@ -1245,13 +1255,12 @@ function drawBookFoldWipe(ctx, prevCanvas, nextCanvas, rawProgress) {
     ctx.fillRect(foldX, 0, 58, CANVAS_H);
   }
 
-  // 2. Outgoing page gliding smoothly leftward (no horizontal text squashing)
+  // 2. Outgoing page gliding smoothly leftward
   if (foldX > 1) {
-    const shiftX = foldX - CANVAS_W; // slides from 0 to -CANVAS_W
+    const shiftX = foldX - CANVAS_W;
     ctx.save();
-    ctx.drawImage(prevCanvas, shiftX, 0);
+    ctx.drawImage(prevCanvas, shiftX, 0, CANVAS_W, CANVAS_H);
 
-    // Subtle metallic-gold paper-edge gleam along the turning border
     const edgeGlow = ctx.createLinearGradient(Math.max(0, foldX - 22), 0, foldX, 0);
     edgeGlow.addColorStop(0, 'rgba(0, 0, 0, 0)');
     edgeGlow.addColorStop(0.7, 'rgba(20, 2, 5, 0.22)');
@@ -1271,9 +1280,16 @@ export function getActivePageAtTime(timeSec) {
 
 /**
  * Main deterministic frame renderer for any timestamp t in [0, 27.0].
+ * Auto-scales cleanly to whatever canvas resolution is passed (720p or 1080p).
  */
 export function renderInvitationFrame(ctx, assets, state, timeSec) {
   const t = Math.max(0, Math.min(TOTAL_DURATION, timeSec));
+  const scale = ctx.canvas.width / CANVAS_W;
+
+  ctx.save();
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
   const wipe1Start = PAGE1_END - TRANSITION_DURATION; // 6.20s -> 7.00s
@@ -1282,24 +1298,24 @@ export function renderInvitationFrame(ctx, assets, state, timeSec) {
   if (t < wipe1Start) {
     renderPage1(ctx, assets, state, t, t);
   } else if (t < PAGE1_END) {
-    const { prevCtx, nextCtx } = getOffscreenPair();
+    const { prevCtx, nextCtx } = getOffscreenPair(scale);
     prevCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     nextCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     renderPage1(prevCtx, assets, state, t, t);
-    // Continuous localT = t - wipe1Start (never snaps backward at PAGE1_END!)
     renderPage2(nextCtx, assets, state, t - wipe1Start, t);
     drawBookFoldWipe(ctx, offscreenPrev, offscreenNext, (t - wipe1Start) / TRANSITION_DURATION);
   } else if (t < wipe2Start) {
     renderPage2(ctx, assets, state, t - wipe1Start, t);
   } else if (t < PAGE2_END) {
-    const { prevCtx, nextCtx } = getOffscreenPair();
+    const { prevCtx, nextCtx } = getOffscreenPair(scale);
     prevCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     nextCtx.clearRect(0, 0, CANVAS_W, CANVAS_H);
     renderPage2(prevCtx, assets, state, t - wipe1Start, t);
-    // Continuous localT = t - wipe2Start (never snaps backward at PAGE2_END!)
     renderPage3(nextCtx, assets, state, t - wipe2Start, t);
     drawBookFoldWipe(ctx, offscreenPrev, offscreenNext, (t - wipe2Start) / TRANSITION_DURATION);
   } else {
     renderPage3(ctx, assets, state, t - wipe2Start, t);
   }
+
+  ctx.restore();
 }
