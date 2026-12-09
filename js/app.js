@@ -1,15 +1,16 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=15';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=16';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=15';
-import { exportInvitationVideo } from './exporter.js?v=15';
+} from './renderer.js?v=16';
+import { exportInvitationVideo } from './exporter.js?v=16';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
 const loadingOverlay = document.getElementById('assetLoadingOverlay');
+const soundPromptPill = document.getElementById('soundPromptPill');
 
 const playPauseBtn = document.getElementById('playPauseBtn');
 const playPauseIcon = document.getElementById('playPauseIcon');
@@ -58,22 +59,37 @@ let assets = null;
 let lastFrameTs = null;
 let rafId = null;
 
-// Preview audio playback (independent of export engine)
+// Preview audio playback via HTMLAudioElement (synchronous unlock on Safari/Android, independent of export)
 let previewMuted = false;
-let previewAudioCtx = null;
-let previewGainNode = null;
-let previewSourceNode = null;
+let previewUnlocked = false;
+let bgAudio = null;
+
+function ensureBgAudio() {
+  if (!bgAudio) {
+    bgAudio = new Audio('assets/audio/invitation-song.mp3?v=16');
+    bgAudio.preload = 'auto';
+    bgAudio.playsInline = true;
+    bgAudio.loop = false;
+  }
+  return bgAudio;
+}
+
+function updateSoundPromptUI() {
+  if (!soundPromptPill) return;
+  const shouldPrompt =
+    Boolean(assets) &&
+    state.isPlaying &&
+    !state.isExporting &&
+    !previewMuted &&
+    !previewUnlocked;
+  soundPromptPill.classList.toggle('hidden', !shouldPrompt);
+}
 
 function stopPreviewAudio() {
-  if (previewSourceNode) {
-    try {
-      previewSourceNode.stop();
-    } catch (_e) {
-      // Ignore already stopped source
-    }
-    previewSourceNode.disconnect();
-    previewSourceNode = null;
+  if (bgAudio && !bgAudio.paused) {
+    bgAudio.pause();
   }
+  updateSoundPromptUI();
 }
 
 function syncAudioMuteUI() {
@@ -82,41 +98,46 @@ function syncAudioMuteUI() {
   if (audioMuteIcon) {
     audioMuteIcon.textContent = previewMuted ? '🔇' : '🔊';
   }
-  if (previewGainNode && previewAudioCtx) {
-    previewGainNode.gain.setValueAtTime(previewMuted ? 0 : 1, previewAudioCtx.currentTime);
+  if (bgAudio) {
+    bgAudio.muted = previewMuted;
   }
+  updateSoundPromptUI();
 }
 
-async function startPreviewAudio(offsetSec, allowResume = false) {
-  if (!assets || !assets.audio || !assets.audio.buffer) return;
+function startPreviewAudio(offsetSec, _allowResume = false) {
+  if (!assets) return;
   if (!state.isPlaying || state.isExporting) {
     stopPreviewAudio();
     return;
   }
 
-  const AudioCtx = window.AudioContext || window.webkitAudioContext;
-  if (!AudioCtx) return;
-
-  if (!previewAudioCtx) {
-    previewAudioCtx = new AudioCtx();
-    previewGainNode = previewAudioCtx.createGain();
-    previewGainNode.connect(previewAudioCtx.destination);
+  const audio = ensureBgAudio();
+  audio.muted = previewMuted;
+  const targetOffset = Math.max(0, Math.min(TOTAL_DURATION - 0.05, offsetSec));
+  if (Math.abs((audio.currentTime || 0) - targetOffset) > 0.25 || audio.paused) {
+    try {
+      audio.currentTime = targetOffset;
+    } catch (_e) {
+      // Ignore seek before metadata ready
+    }
   }
 
-  if (allowResume && previewAudioCtx.state === 'suspended') {
-    await previewAudioCtx.resume().catch(() => {});
+  const playPromise = audio.play();
+  if (playPromise && typeof playPromise.then === 'function') {
+    playPromise
+      .then(() => {
+        previewUnlocked = true;
+        updateSoundPromptUI();
+      })
+      .catch(() => {
+        // Browser blocked unmuted autoplay until first tap/click
+        previewUnlocked = false;
+        updateSoundPromptUI();
+      });
+  } else {
+    previewUnlocked = true;
+    updateSoundPromptUI();
   }
-  if (previewAudioCtx.state !== 'running') return;
-
-  syncAudioMuteUI();
-  stopPreviewAudio();
-
-  const offset = Math.max(0, Math.min(TOTAL_DURATION - 0.05, offsetSec));
-  const src = previewAudioCtx.createBufferSource();
-  src.buffer = assets.audio.buffer;
-  src.connect(previewGainNode);
-  src.start(0, offset);
-  previewSourceNode = src;
 }
 
 function formatTimecode(sec) {
@@ -156,7 +177,7 @@ function tickPlayback(now) {
       state.currentTime += dt;
       if (state.currentTime >= TOTAL_DURATION) {
         state.currentTime = 0;
-        startPreviewAudio(0, false);
+        startPreviewAudio(0, true);
       }
     }
     lastFrameTs = now;
@@ -202,12 +223,33 @@ function hitTestPage3(pt) {
 
 function bindEvents() {
   const unlockAudioOnFirstGesture = () => {
-    if (state.isPlaying && !state.isExporting && !previewSourceNode) {
+    if (
+      assets &&
+      state.isPlaying &&
+      !state.isExporting &&
+      !previewMuted &&
+      (!bgAudio || bgAudio.paused)
+    ) {
       startPreviewAudio(state.currentTime, true);
     }
   };
-  document.addEventListener('pointerdown', unlockAudioOnFirstGesture, { passive: true });
+  document.addEventListener('click', unlockAudioOnFirstGesture, { passive: true });
+  document.addEventListener('touchend', unlockAudioOnFirstGesture, { passive: true });
   document.addEventListener('keydown', unlockAudioOnFirstGesture, { passive: true });
+
+  if (soundPromptPill) {
+    soundPromptPill.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      previewMuted = false;
+      syncAudioMuteUI();
+      if (!state.isPlaying && !state.isExporting) {
+        state.isPlaying = true;
+        lastFrameTs = null;
+        syncTransportUI();
+      }
+      startPreviewAudio(state.currentTime, true);
+    });
+  }
 
   playPauseBtn.addEventListener('click', () => {
     if (state.isExporting) return;
@@ -384,7 +426,7 @@ async function init() {
     loadingOverlay.classList.add('hidden');
     syncAudioMuteUI();
     drawCurrent();
-    startPreviewAudio(0, false);
+    startPreviewAudio(0, true);
     rafId = requestAnimationFrame(tickPlayback);
   } catch (err) {
     loadingOverlay.innerHTML = `<p style="color:#ff9b9b">Error loading assets: ${err.message}</p>`;

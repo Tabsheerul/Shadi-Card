@@ -19,7 +19,7 @@
     crossorigin="anonymous"
   />
 
-  <link rel="stylesheet" href="styles.css?v=12" />
+  <link rel="stylesheet" href="styles.css?v=16" />
 
   <script src="vendor/mp4-muxer.js"></script>
   <script src="vendor/fix-webm-duration.js" defer></script>
@@ -63,6 +63,10 @@
             height="1920"
             aria-label="Animated Wedding Invitation Preview"
           ></canvas>
+          <button id="soundPromptPill" type="button" class="sound-prompt-pill hidden" aria-label="Tap to enable sound">
+            <span>🔊</span>
+            <span>Tap anywhere for sound</span>
+          </button>
           <div id="assetLoadingOverlay" class="loading-overlay">
             <div class="spinner"></div>
             <p>Loading Invitation…</p>
@@ -197,6 +201,6 @@
     </div>
   </div>
 
-  <script type="module" src="js/app.js?v=15"></script>
+  <script type="module" src="js/app.js?v=16"></script>
 </body>
 </html>
