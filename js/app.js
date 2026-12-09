@@ -1,15 +1,15 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=4';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js';
+} from './renderer.js?v=4';
 import {
   exportInvitationVideo,
   buildVideoFilename,
   selectSupportedMimeType,
-} from './exporter.js';
+} from './exporter.js?v=4';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d');
@@ -90,7 +90,7 @@ function tickPlayback(now) {
       const dt = Math.min(0.1, (now - lastFrameTs) / 1000);
       state.currentTime += dt;
       if (state.currentTime >= TOTAL_DURATION) {
-        state.currentTime = 0; // Seamless loop during live preview
+        state.currentTime = 0;
       }
     }
     lastFrameTs = now;
@@ -188,7 +188,6 @@ function bindEvents() {
     });
   });
 
-  // Direct Canvas click & hover for Page 3 [ ] SELF & [ ] WITH FAMILY pills
   canvas.addEventListener('mousemove', (ev) => {
     if (state.isExporting) {
       canvas.style.cursor = 'default';
@@ -217,7 +216,7 @@ function bindEvents() {
     exportBanner.classList.remove('hidden');
     exportProgressBar.style.width = '0%';
     exportPercentText.textContent = '0%';
-    exportStatusText.textContent = 'Initializing HD 30fps encoder…';
+    exportStatusText.textContent = 'Initializing Full HD MP4 encoder…';
 
     try {
       await exportInvitationVideo({
@@ -246,7 +245,7 @@ function bindEvents() {
         if (!state.isExporting) {
           exportBanner.classList.add('hidden');
         }
-      }, 4500);
+      }, 10000);
     }
   });
 }
