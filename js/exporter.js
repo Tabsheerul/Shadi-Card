@@ -1,21 +1,30 @@
 import { renderInvitationFrame, TOTAL_DURATION } from './renderer.js';
 
-const MIME_CANDIDATES = [
-  'video/mp4;codecs=avc1.42E01E',
-  'video/mp4',
+const EXPORT_FPS = 30;
+
+const WEBM_FALLBACK_CANDIDATES = [
   'video/webm;codecs=vp9',
   'video/webm;codecs=vp8',
   'video/webm',
+  'video/mp4',
 ];
 
+function hasWebCodecs() {
+  return (
+    typeof VideoEncoder !== 'undefined' &&
+    typeof VideoFrame !== 'undefined'
+  );
+}
+
 export function selectSupportedMimeType() {
-  if (typeof MediaRecorder === 'undefined') return '';
-  for (const mime of MIME_CANDIDATES) {
+  if (hasWebCodecs()) return 'video/mp4';
+  if (typeof MediaRecorder === 'undefined') return 'video/mp4';
+  for (const mime of WEBM_FALLBACK_CANDIDATES) {
     if (MediaRecorder.isTypeSupported(mime)) {
       return mime;
     }
   }
-  return '';
+  return 'video/mp4';
 }
 
 export function buildVideoFilename(guestLine1, guestLine2, mimeType = 'video/mp4') {
@@ -38,7 +47,7 @@ function fixWebmDurationAsync(blob, durationMs) {
         });
         return;
       } catch (_err) {
-        // Fallback to raw blob if library fails
+        // Fallback to raw blob
       }
     }
     resolve(blob);
@@ -59,10 +68,150 @@ function triggerDownload(blob, filename) {
   }, 4000);
 }
 
+async function pickBestH264Config() {
+  if (!hasWebCodecs()) return null;
+
+  // Full HD 1080x1920 High Profile first, with safe mobile GPU fallbacks
+  const candidates = [
+    { codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 10_000_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+    { codec: 'avc1.4d0028', width: 1080, height: 1920, bitrate: 10_000_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+    { codec: 'avc1.420028', width: 1080, height: 1920, bitrate: 8_500_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+    { codec: 'avc1.64001f', width: 720, height: 1280, bitrate: 7_500_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+    { codec: 'avc1.4d001f', width: 720, height: 1280, bitrate: 7_000_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+    { codec: 'avc1.42e01f', width: 720, height: 1280, bitrate: 6_500_000, framerate: EXPORT_FPS, avc: { format: 'avc' } },
+  ];
+
+  for (const cfg of candidates) {
+    try {
+      const res = await VideoEncoder.isConfigSupported(cfg);
+      if (res && res.supported) {
+        return { ...cfg, ...(res.config || {}) };
+      }
+    } catch (_err) {
+      // Try next profile
+    }
+  }
+  return null;
+}
+
 /**
- * Exports the full 27.0s 3-page HD video via canvas.captureStream(30) + MediaRecorder (4.5 Mbps).
+ * Primary Engine: Offline frame-by-frame Full HD MP4 via WebCodecs + mp4-muxer.
+ * Guarantees exact 27.0s duration in Gallery/WhatsApp, zero dropped frames, and crisp 1080p graphics.
  */
-export async function exportInvitationVideo({
+async function exportWithWebCodecs({
+  canvas,
+  ctx,
+  assets,
+  state,
+  onProgress,
+  onTimeSync,
+}) {
+  const encoderConfig = await pickBestH264Config();
+  if (!encoderConfig) return null;
+
+  let Mp4Muxer;
+  try {
+    Mp4Muxer = await import(
+      'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.mjs'
+    );
+  } catch (_err) {
+    return null; // Offline or CDN blocked -> use fallback
+  }
+
+  const { width, height } = encoderConfig;
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = width;
+  exportCanvas.height = height;
+  const exportCtx = exportCanvas.getContext('2d', { alpha: false });
+
+  const muxer = new Mp4Muxer.Muxer({
+    target: new Mp4Muxer.ArrayBufferTarget(),
+    video: {
+      codec: 'avc',
+      width,
+      height,
+      frameRate: EXPORT_FPS,
+    },
+    fastStart: 'in-memory', // Writes moov header at start -> exact 27s in Gallery & WhatsApp
+    firstTimestampBehavior: 'offset',
+  });
+
+  let encoderError = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (err) => {
+      encoderError = err;
+    },
+  });
+
+  encoder.configure(encoderConfig);
+
+  const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 810 exact frames = 27.000s
+  const qualityTag = width >= 1080 ? '1080p Full HD' : '720p HD';
+
+  for (let i = 0; i < totalFrames; i++) {
+    if (encoderError) throw encoderError;
+
+    const t = i / EXPORT_FPS;
+    const timestampUs = Math.round((i * 1_000_000) / EXPORT_FPS);
+    const nextTimestampUs = Math.round(((i + 1) * 1_000_000) / EXPORT_FPS);
+    const durationUs = nextTimestampUs - timestampUs;
+
+    renderInvitationFrame(exportCtx, assets, state, t);
+
+    const frame = new VideoFrame(exportCanvas, {
+      timestamp: timestampUs,
+      duration: durationUs,
+    });
+
+    // Keyframe every 2 seconds for sharp quality + fast seeking
+    encoder.encode(frame, { keyFrame: i % (EXPORT_FPS * 2) === 0 });
+    frame.close();
+
+    // Backpressure guard so mobile RAM never spikes
+    while (encoder.encodeQueueSize > 8) {
+      if (encoderError) throw encoderError;
+      await new Promise((r) => setTimeout(r, 12));
+    }
+
+    // Mirror preview & update progress every 3 frames
+    if (i % 3 === 0 || i === totalFrames - 1) {
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(exportCanvas, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+
+      if (onTimeSync) onTimeSync(t);
+
+      const pct = Math.min(98, Math.round(((i + 1) / totalFrames) * 98));
+      const pageLabel =
+        t < 7.0 ? 'Page 1: Cover' : t < 17.5 ? 'Page 2: Invitation' : 'Page 3: Programme';
+      onProgress(pct, `Rendering ${qualityTag} — ${pageLabel} (${t.toFixed(1)}s / 27.0s)…`);
+
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  onProgress(99, 'Packaging 27.0s MP4 metadata for Gallery & WhatsApp…');
+  await encoder.flush();
+  encoder.close();
+  if (encoderError) throw encoderError;
+
+  muxer.finalize();
+
+  const finalBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
+  const filename = buildVideoFilename(state.guestLine1, state.guestLine2, 'video/mp4');
+  onProgress(100, `Ready (${qualityTag})! Downloading ${filename}`);
+  triggerDownload(finalBlob, filename);
+
+  return { filename, mimeType: 'video/mp4', sizeBytes: finalBlob.size };
+}
+
+/**
+ * Fallback Engine (only if browser lacks WebCodecs or is offline):
+ * Uses WebM without timeslice + ysFixWebmDuration so duration is still accurate.
+ */
+async function exportWithMediaRecorderFallback({
   canvas,
   ctx,
   assets,
@@ -71,24 +220,27 @@ export async function exportInvitationVideo({
   onTimeSync,
 }) {
   if (!canvas.captureStream) {
-    throw new Error('Your browser does not support canvas.captureStream().');
+    throw new Error('Your browser does not support video export. Please use Chrome or Edge.');
   }
 
-  const mimeType = selectSupportedMimeType();
-  const options = { videoBitsPerSecond: 4_500_000 };
-  if (mimeType) {
-    options.mimeType = mimeType;
+  let mimeType = '';
+  for (const m of WEBM_FALLBACK_CANDIDATES) {
+    if (MediaRecorder.isTypeSupported(m)) {
+      mimeType = m;
+      break;
+    }
   }
 
-  const stream = canvas.captureStream(30);
+  const options = { videoBitsPerSecond: 8_000_000 };
+  if (mimeType) options.mimeType = mimeType;
+
+  const stream = canvas.captureStream(EXPORT_FPS);
   const recorder = new MediaRecorder(stream, options);
   const actualMime = recorder.mimeType || mimeType || 'video/webm';
   const chunks = [];
 
   recorder.ondataavailable = (ev) => {
-    if (ev.data && ev.data.size > 0) {
-      chunks.push(ev.data);
-    }
+    if (ev.data && ev.data.size > 0) chunks.push(ev.data);
   };
 
   const stoppedPromise = new Promise((resolve, reject) => {
@@ -96,11 +248,11 @@ export async function exportInvitationVideo({
     recorder.onerror = (e) => reject(e.error || new Error('MediaRecorder error'));
   });
 
-  // Render initial frame before starting recorder
   renderInvitationFrame(ctx, assets, state, 0);
   if (onTimeSync) onTimeSync(0);
 
-  recorder.start(250);
+  // Do NOT pass 250ms timeslice — prevents fragmented 3-second header bug
+  recorder.start();
   const durationMs = TOTAL_DURATION * 1000;
   const startWall = performance.now();
 
@@ -112,7 +264,7 @@ export async function exportInvitationVideo({
       renderInvitationFrame(ctx, assets, state, t);
       if (onTimeSync) onTimeSync(t);
 
-      const pct = Math.min(99, Math.round((elapsedMs / durationMs) * 100));
+      const pct = Math.min(98, Math.round((elapsedMs / durationMs) * 98));
       const pageLabel =
         t < 7.0 ? 'Page 1: Cover' : t < 17.5 ? 'Page 2: Invitation' : 'Page 3: Programme';
       onProgress(pct, `Recording ${pageLabel} (${t.toFixed(1)}s / 27.0s)…`);
@@ -120,24 +272,18 @@ export async function exportInvitationVideo({
       if (elapsedMs < durationMs) {
         requestAnimationFrame(step);
       } else {
-        // Hold final frame briefly so MediaRecorder flushes tail cleanly
-        setTimeout(resolve, 180);
+        setTimeout(resolve, 150);
       }
     }
     requestAnimationFrame(step);
   });
 
-  if (recorder.state !== 'inactive') {
-    recorder.stop();
-  }
+  if (recorder.state !== 'inactive') recorder.stop();
   await stoppedPromise;
-
-  // Stop captured tracks
   stream.getTracks().forEach((track) => track.stop());
 
-  onProgress(99, 'Finalizing 27.0s video duration metadata…');
+  onProgress(99, 'Fixing 27.0s duration metadata…');
   let finalBlob = new Blob(chunks, { type: actualMime });
-
   if (actualMime.includes('webm')) {
     finalBlob = await fixWebmDurationAsync(finalBlob, durationMs);
   }
@@ -147,4 +293,10 @@ export async function exportInvitationVideo({
   triggerDownload(finalBlob, filename);
 
   return { filename, mimeType: actualMime, sizeBytes: finalBlob.size };
+}
+
+export async function exportInvitationVideo(params) {
+  const mp4Result = await exportWithWebCodecs(params);
+  if (mp4Result) return mp4Result;
+  return exportWithMediaRecorderFallback(params);
 }
