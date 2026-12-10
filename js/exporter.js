@@ -1,9 +1,13 @@
-import { isLowEndDevice } from './assets.js?v=19';
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=19';
+import { isLowEndDevice } from './assets.js?v=20';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=20';
 
 const EXPORT_FPS = 24;
 const VIDEO_BITRATE_1080P = 4_000_000;
 const VIDEO_BITRATE_720P = 3_200_000; // ~10.8 MB crisp WhatsApp HD 720x1280 MP4
+const CACHE_VERSION = 'v20';
+const SEG1_END_FRAME = Math.round(PAGE1_END * EXPORT_FPS); // 216 (9.000s exact IDR boundary)
+const SEG2_END_FRAME = 17 * EXPORT_FPS; // 408 (17.000s exact IDR boundary, right before Page 2->3 wipe at 17.20s)
+const TOTAL_FRAMES = Math.round(TOTAL_DURATION * EXPORT_FPS); // 648 (27.000s)
 
 const RECORDER_FALLBACK_CANDIDATES = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
@@ -296,13 +300,290 @@ async function exportWithWebCodecs({
       });
     } catch (err) {
       lastError = err;
+      if (typeof console !== 'undefined' && console.warn) {
+        console.warn('[Export] WebCodecs config failed, trying next:', err);
+      }
     }
   }
   return { skipped: true, reason: (lastError && lastError.message) || 'WebCodecs encoder failed' };
 }
 
+// In-memory + IndexedDB cache for static Page 2, Page 3 (blank/self/family), and Audio chunks
+const memSegmentCache = new Map();
+let cachedDbPromise = null;
+let prewarmRunning = false;
+let prewarmAbortRequested = false;
+
+function getCachePrefix(encoderConfig) {
+  return `${CACHE_VERSION}_${encoderConfig.width}x${encoderConfig.height}_${encoderConfig.codec}_${encoderConfig.bitrate}`;
+}
+
+function openSegmentDb() {
+  if (cachedDbPromise) return cachedDbPromise;
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);
+  cachedDbPromise = new Promise((resolve) => {
+    try {
+      const req = indexedDB.open('shadi_video_cache', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('segments')) {
+          db.createObjectStore('segments');
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch (_e) {
+      resolve(null);
+    }
+  });
+  return cachedDbPromise;
+}
+
+async function readCachedSegment(key) {
+  if (memSegmentCache.has(key)) return memSegmentCache.get(key);
+  const db = await openSegmentDb();
+  if (!db) return null;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction('segments', 'readonly');
+      const req = tx.objectStore('segments').get(key);
+      req.onsuccess = () => {
+        const val = req.result || null;
+        if (val) memSegmentCache.set(key, val);
+        resolve(val);
+      };
+      req.onerror = () => resolve(null);
+    } catch (_e) {
+      resolve(null);
+    }
+  });
+}
+
+async function writeCachedSegment(key, value) {
+  memSegmentCache.set(key, value);
+  const db = await openSegmentDb();
+  if (!db) return;
+  try {
+    const tx = db.transaction('segments', 'readwrite');
+    tx.objectStore('segments').put(value, key);
+  } catch (_e) {
+    // Ignore quota errors cleanly
+  }
+}
+
+function cloneDecoderConfig(cfg) {
+  if (!cfg) return null;
+  const copy = { ...cfg };
+  if (cfg.description) {
+    copy.description = new Uint8Array(cfg.description);
+  }
+  return copy;
+}
+
+async function encodeVideoSegment({
+  encoderConfig,
+  exportAssets,
+  exportCtx,
+  exportCanvas,
+  i420Buf,
+  state,
+  startFrame,
+  endFrame,
+  yieldEachFrame = false,
+  abortCheck = null,
+  onFrameProgress = null,
+}) {
+  const { width, height } = encoderConfig;
+  const chunks = [];
+  let decoderConfig = null;
+  let encoderError = null;
+
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => {
+      if (!decoderConfig && meta && meta.decoderConfig) {
+        decoderConfig = cloneDecoderConfig(meta.decoderConfig);
+      }
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      chunks.push({
+        type: chunk.type,
+        timestamp: chunk.timestamp,
+        duration: chunk.duration,
+        data,
+      });
+    },
+    error: (err) => {
+      encoderError = err;
+    },
+  });
+  encoder.configure(encoderConfig);
+
+  const lowEnd = isMobileOrLowEndForExport();
+  const maxQueue = lowEnd ? 4 : 8;
+  let lastYield = performance.now();
+  let lastProgressMs = 0;
+
+  for (let i = startFrame; i < endFrame; i++) {
+    if (encoderError) throw encoderError;
+    if (abortCheck && abortCheck()) {
+      try {
+        encoder.close();
+      } catch (_e) {
+        // Ignore close
+      }
+      return null;
+    }
+
+    const t = i / EXPORT_FPS;
+    const timestampUs = Math.round((i * 1_000_000) / EXPORT_FPS);
+    const nextTimestampUs = Math.round(((i + 1) * 1_000_000) / EXPORT_FPS);
+    const durationUs = nextTimestampUs - timestampUs;
+
+    renderInvitationFrame(exportCtx, exportAssets, state, t);
+
+    const imgData = exportCtx.getImageData(0, 0, width, height);
+    rgbaToBt709I420(imgData.data, width, height, i420Buf);
+
+    const frame = new VideoFrame(i420Buf, {
+      format: 'I420',
+      codedWidth: width,
+      codedHeight: height,
+      timestamp: timestampUs,
+      duration: durationUs,
+      colorSpace: {
+        primaries: 'bt709',
+        transfer: 'bt709',
+        matrix: 'bt709',
+        fullRange: false,
+      },
+    });
+
+    // 1-second IDR keyframes + guaranteed IDR keyframe at startFrame
+    encoder.encode(frame, { keyFrame: i === startFrame || i % EXPORT_FPS === 0 });
+    frame.close();
+
+    while (encoder.encodeQueueSize > maxQueue) {
+      if (encoderError) throw encoderError;
+      await new Promise((r) => setTimeout(r, 4));
+    }
+
+    const now = performance.now();
+    if (onFrameProgress && (now - lastProgressMs >= 90 || i === endFrame - 1)) {
+      onFrameProgress(i - startFrame + 1, endFrame - startFrame, t);
+      lastProgressMs = now;
+    }
+
+    if (yieldEachFrame) {
+      await new Promise((r) => setTimeout(r, 6));
+      lastYield = performance.now();
+    } else if (now - lastYield >= 22) {
+      await new Promise((r) => setTimeout(r, 0));
+      lastYield = performance.now();
+    }
+  }
+
+  await encoder.flush();
+  encoder.close();
+  if (encoderError) throw encoderError;
+
+  return { chunks, decoderConfig };
+}
+
+async function encodeAudioSegment(audioConfig, assets) {
+  if (!audioConfig) return null;
+  const chunks = [];
+  let decoderConfig = null;
+  let audioError = null;
+
+  const audioEncoder = new AudioEncoder({
+    output: (chunk, meta) => {
+      if (!decoderConfig && meta && meta.decoderConfig) {
+        decoderConfig = cloneDecoderConfig(meta.decoderConfig);
+      }
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      chunks.push({
+        type: chunk.type,
+        timestamp: chunk.timestamp,
+        duration: chunk.duration,
+        data,
+      });
+    },
+    error: (err) => {
+      audioError = err;
+    },
+  });
+  audioEncoder.configure(audioConfig);
+
+  const sr = audioConfig.sampleRate;
+  const ch = audioConfig.numberOfChannels;
+  const totalSamples = Math.round(TOTAL_DURATION * sr);
+  const chunkFrames = 1024;
+
+  let channelArrays = null;
+  if (assets.audio && assets.audio.buffer) {
+    let srcBuffer = assets.audio.buffer;
+    if (srcBuffer.sampleRate !== sr || srcBuffer.numberOfChannels !== ch) {
+      const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      if (OfflineCtx) {
+        const resampleCtx = new OfflineCtx(ch, totalSamples, sr);
+        const bs = resampleCtx.createBufferSource();
+        bs.buffer = srcBuffer;
+        bs.connect(resampleCtx.destination);
+        bs.start(0, 0, TOTAL_DURATION);
+        srcBuffer = await resampleCtx.startRendering();
+      }
+    }
+    channelArrays = [];
+    for (let c = 0; c < ch; c++) {
+      channelArrays.push(srcBuffer.getChannelData(Math.min(c, srcBuffer.numberOfChannels - 1)));
+    }
+  }
+
+  const silentData = new Float32Array(chunkFrames * ch);
+  for (let sampleOffset = 0; sampleOffset < totalSamples; sampleOffset += chunkFrames) {
+    if (audioError) throw audioError;
+    const framesInChunk = Math.min(chunkFrames, totalSamples - sampleOffset);
+    let dataSlice;
+    if (channelArrays) {
+      dataSlice = new Float32Array(framesInChunk * ch);
+      for (let c = 0; c < ch; c++) {
+        const chData = channelArrays[c];
+        const available = Math.max(0, Math.min(framesInChunk, chData.length - sampleOffset));
+        if (available > 0) {
+          dataSlice.set(chData.subarray(sampleOffset, sampleOffset + available), c * framesInChunk);
+        }
+      }
+    } else {
+      dataSlice = framesInChunk === chunkFrames ? silentData : new Float32Array(framesInChunk * ch);
+    }
+
+    const tsUs = Math.round((sampleOffset * 1_000_000) / sr);
+    const audioData = new AudioData({
+      format: 'f32-planar',
+      sampleRate: sr,
+      numberOfFrames: framesInChunk,
+      numberOfChannels: ch,
+      timestamp: tsUs,
+      data: dataSlice,
+    });
+    audioEncoder.encode(audioData);
+    audioData.close();
+
+    while (audioEncoder.encodeQueueSize > 16) {
+      await new Promise((r) => setTimeout(r, 4));
+    }
+  }
+
+  await audioEncoder.flush();
+  audioEncoder.close();
+  if (audioError) throw audioError;
+
+  return { chunks, decoderConfig };
+}
+
 async function buildFastExportAssets(assets, width, height) {
-  if (typeof createImageBitmap !== 'function') return assets;
+  if (typeof createImageBitmap !== 'function') return { ...assets, fastExportMode: true };
   const scale = width / 720;
   const resizeImg = async (src, w) => {
     const rw = Math.max(1, Math.round(w * scale));
@@ -334,6 +615,103 @@ async function buildFastExportAssets(assets, width, height) {
   }
 }
 
+function closeFastExportAssets(exportAssets, origAssets) {
+  if (exportAssets !== origAssets && typeof ImageBitmap !== 'undefined') {
+    for (const item of [
+      exportAssets.couple,
+      exportAssets.urduCalligraphy,
+      ...Object.values(exportAssets.flowers || {}),
+      ...Object.values(exportAssets.backdrops || {}),
+    ]) {
+      if (item instanceof ImageBitmap) item.close();
+    }
+  }
+}
+
+/**
+ * Quietly pre-encodes static Page 2, Page 3, and AAC Audio in the background right after load
+ * so subsequent and post-typing downloads only need to encode Page 1 (~3-4 seconds!).
+ */
+export async function prewarmStaticVideoCache(assets, tickMode = 'blank') {
+  if (!hasWebCodecs() || prewarmRunning) return;
+  prewarmRunning = true;
+  prewarmAbortRequested = false;
+
+  let exportAssets = null;
+  try {
+    const configs = await pickAllH264Configs();
+    if (!configs.length) return;
+    const encoderConfig = configs[0];
+    const audioConfig = await pickSilentAacConfig();
+    const prefix = getCachePrefix(encoderConfig);
+
+    const keyAudio = audioConfig
+      ? `${CACHE_VERSION}_audio_${audioConfig.sampleRate}_${audioConfig.numberOfChannels}_${audioConfig.bitrate}`
+      : null;
+    const keySegB = `${prefix}_segB`;
+    const keySegC = `${prefix}_segC_${tickMode}`;
+
+    const [hasAudio, hasB, hasC] = await Promise.all([
+      keyAudio ? readCachedSegment(keyAudio) : Promise.resolve(true),
+      readCachedSegment(keySegB),
+      readCachedSegment(keySegC),
+    ]);
+    if (hasAudio && hasB && hasC) return;
+
+    if (keyAudio && !hasAudio && !prewarmAbortRequested) {
+      const audioSeg = await encodeAudioSegment(audioConfig, assets);
+      if (audioSeg && !prewarmAbortRequested) await writeCachedSegment(keyAudio, audioSeg);
+    }
+    if (prewarmAbortRequested) return;
+
+    const { width, height } = encoderConfig;
+    exportAssets = await buildFastExportAssets(assets, width, height);
+    const exportCanvas = document.createElement('canvas');
+    exportCanvas.width = width;
+    exportCanvas.height = height;
+    const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+    const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
+    const dummyState = { guestLine1: '', guestLine2: '', tickMode, isExporting: true };
+
+    if (!hasB && !prewarmAbortRequested) {
+      const segB = await encodeVideoSegment({
+        encoderConfig,
+        exportAssets,
+        exportCtx,
+        exportCanvas,
+        i420Buf,
+        state: dummyState,
+        startFrame: SEG1_END_FRAME,
+        endFrame: SEG2_END_FRAME,
+        yieldEachFrame: true,
+        abortCheck: () => prewarmAbortRequested,
+      });
+      if (segB) await writeCachedSegment(keySegB, segB);
+    }
+
+    if (!hasC && !prewarmAbortRequested) {
+      const segC = await encodeVideoSegment({
+        encoderConfig,
+        exportAssets,
+        exportCtx,
+        exportCanvas,
+        i420Buf,
+        state: dummyState,
+        startFrame: SEG2_END_FRAME,
+        endFrame: TOTAL_FRAMES,
+        yieldEachFrame: true,
+        abortCheck: () => prewarmAbortRequested,
+      });
+      if (segC) await writeCachedSegment(keySegC, segC);
+    }
+  } catch (_err) {
+    // Non-fatal background optimization
+  } finally {
+    if (exportAssets) closeFastExportAssets(exportAssets, assets);
+    prewarmRunning = false;
+  }
+}
+
 async function runWebCodecsPass({
   Mp4Muxer,
   encoderConfig,
@@ -341,14 +719,115 @@ async function runWebCodecsPass({
   state,
   onProgress,
 }) {
+  // Pause background pre-warm if still active so export gets 100% CPU
+  prewarmAbortRequested = true;
+  while (prewarmRunning) {
+    await new Promise((r) => setTimeout(r, 15));
+  }
 
   const audioConfig = await pickSilentAacConfig();
   const { width, height } = encoderConfig;
+  const prefix = getCachePrefix(encoderConfig);
+  const tickMode = (state && state.tickMode) || 'blank';
+
+  const keyAudio = audioConfig
+    ? `${CACHE_VERSION}_audio_${audioConfig.sampleRate}_${audioConfig.numberOfChannels}_${audioConfig.bitrate}`
+    : null;
+  const keySegB = `${prefix}_segB`;
+  const keySegC = `${prefix}_segC_${tickMode}`;
+
+  const [cachedAudio, cachedB, cachedC] = await Promise.all([
+    keyAudio ? readCachedSegment(keyAudio) : Promise.resolve(null),
+    readCachedSegment(keySegB),
+    readCachedSegment(keySegC),
+  ]);
+
   const exportAssets = await buildFastExportAssets(assets, width, height);
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = width;
   exportCanvas.height = height;
   const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
+
+  // Count how many video frames actually need encoding (216 if Pages 2 & 3 are cached!)
+  const framesA = SEG1_END_FRAME;
+  const framesB = cachedB ? 0 : SEG2_END_FRAME - SEG1_END_FRAME;
+  const framesC = cachedC ? 0 : TOTAL_FRAMES - SEG2_END_FRAME;
+  const totalWorkFrames = framesA + framesB + framesC;
+  let completedWorkFrames = 0;
+
+  let segA;
+  let segB = cachedB;
+  let segC = cachedC;
+  let audioSeg = cachedAudio;
+
+  try {
+    segA = await encodeVideoSegment({
+      encoderConfig,
+      exportAssets,
+      exportCtx,
+      exportCanvas,
+      i420Buf,
+      state,
+      startFrame: 0,
+      endFrame: SEG1_END_FRAME,
+      onFrameProgress: (done) => {
+        const pct = Math.min(95, Math.round(((completedWorkFrames + done) / totalWorkFrames) * 95));
+        onProgress(pct, 'Creating Cover…');
+      },
+    });
+    completedWorkFrames += framesA;
+
+    if (!segB) {
+      segB = await encodeVideoSegment({
+        encoderConfig,
+        exportAssets,
+        exportCtx,
+        exportCanvas,
+        i420Buf,
+        state: { ...state, guestLine1: '', guestLine2: '' },
+        startFrame: SEG1_END_FRAME,
+        endFrame: SEG2_END_FRAME,
+        onFrameProgress: (done) => {
+          const pct = Math.min(95, Math.round(((completedWorkFrames + done) / totalWorkFrames) * 95));
+          onProgress(pct, 'Creating Invitation…');
+        },
+      });
+      await writeCachedSegment(keySegB, segB);
+      completedWorkFrames += framesB;
+    }
+
+    if (!segC) {
+      segC = await encodeVideoSegment({
+        encoderConfig,
+        exportAssets,
+        exportCtx,
+        exportCanvas,
+        i420Buf,
+        state: { ...state, guestLine1: '', guestLine2: '' },
+        startFrame: SEG2_END_FRAME,
+        endFrame: TOTAL_FRAMES,
+        onFrameProgress: (done) => {
+          const pct = Math.min(95, Math.round(((completedWorkFrames + done) / totalWorkFrames) * 95));
+          onProgress(pct, 'Creating Programme…');
+        },
+      });
+      await writeCachedSegment(keySegC, segC);
+      completedWorkFrames += framesC;
+    }
+
+    if (audioConfig && !audioSeg) {
+      onProgress(96, 'Adding music…');
+      audioSeg = await encodeAudioSegment(audioConfig, assets);
+      if (keyAudio && audioSeg) {
+        await writeCachedSegment(keyAudio, audioSeg);
+      }
+    }
+  } finally {
+    closeFastExportAssets(exportAssets, assets);
+  }
+
+  onProgress(98, 'Finalizing video…');
 
   const muxerOptions = {
     target: new Mp4Muxer.ArrayBufferTarget(),
@@ -362,7 +841,7 @@ async function runWebCodecsPass({
     firstTimestampBehavior: 'offset',
   };
 
-  if (audioConfig) {
+  if (audioConfig && audioSeg) {
     muxerOptions.audio = {
       codec: 'aac',
       numberOfChannels: audioConfig.numberOfChannels,
@@ -372,171 +851,45 @@ async function runWebCodecsPass({
 
   const muxer = new Mp4Muxer.Muxer(muxerOptions);
 
-  let encoderError = null;
-  const encoder = new VideoEncoder({
-    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
-    error: (err) => {
-      encoderError = err;
-    },
-  });
-  encoder.configure(encoderConfig);
-
-  let audioEncoder = null;
-  if (audioConfig) {
-    audioEncoder = new AudioEncoder({
-      output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
-      error: (err) => {
-        encoderError = err;
-      },
-    });
-    audioEncoder.configure(audioConfig);
-  }
-
-  const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 648 frames = 27.000s at 24fps
-  const lowEnd = isMobileOrLowEndForExport();
-  const maxQueue = lowEnd ? 4 : 8;
-  const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
-  let lastYield = performance.now();
-  let lastProgressMs = 0;
-
-  for (let i = 0; i < totalFrames; i++) {
-    if (encoderError) throw encoderError;
-
-    const t = i / EXPORT_FPS;
-    const timestampUs = Math.round((i * 1_000_000) / EXPORT_FPS);
-    const nextTimestampUs = Math.round(((i + 1) * 1_000_000) / EXPORT_FPS);
-    const durationUs = nextTimestampUs - timestampUs;
-
-    renderInvitationFrame(exportCtx, exportAssets, state, t);
-
-    const imgData = exportCtx.getImageData(0, 0, width, height);
-    rgbaToBt709I420(imgData.data, width, height, i420Buf);
-
-    const frame = new VideoFrame(i420Buf, {
-      format: 'I420',
-      codedWidth: width,
-      codedHeight: height,
-      timestamp: timestampUs,
-      duration: durationUs,
-      colorSpace: {
-        primaries: 'bt709',
-        transfer: 'bt709',
-        matrix: 'bt709',
-        fullRange: false,
-      },
-    });
-
-    // 1-second IDR keyframes for instant WhatsApp & mobile gallery scrubbing/trimming
-    encoder.encode(frame, { keyFrame: i % EXPORT_FPS === 0 });
-    frame.close();
-
-    while (encoder.encodeQueueSize > maxQueue) {
-      if (encoderError) throw encoderError;
-      await new Promise((r) => setTimeout(r, 4));
-    }
-
-    const now = performance.now();
-    if (now - lastProgressMs >= 110 || i === totalFrames - 1) {
-      const pct = Math.min(96, Math.round(((i + 1) / totalFrames) * 96));
-      const pageLabel =
-        t < PAGE1_END
-          ? 'Cover'
-          : t < PAGE2_END
-            ? 'Invitation'
-            : 'Programme';
-      onProgress(pct, `Creating ${pageLabel}…`);
-      lastProgressMs = now;
-    }
-
-    if (now - lastYield >= 22) {
-      await new Promise((r) => setTimeout(r, 0));
-      lastYield = performance.now();
-    }
-  }
-
-  // Encode exact 27.0s song audio (or silence fallback) directly from raw PCM — independent of device speaker volume
-  if (audioEncoder && audioConfig) {
-    onProgress(97, 'Adding music & finalizing video…');
-    const sr = audioConfig.sampleRate;
-    const ch = audioConfig.numberOfChannels;
-    const totalSamples = Math.round(TOTAL_DURATION * sr);
-    const chunkFrames = 1024;
-
-    let channelArrays = null;
-    if (assets.audio && assets.audio.buffer) {
-      let srcBuffer = assets.audio.buffer;
-      if (srcBuffer.sampleRate !== sr || srcBuffer.numberOfChannels !== ch) {
-        const OfflineCtx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-        if (OfflineCtx) {
-          const resampleCtx = new OfflineCtx(ch, totalSamples, sr);
-          const bs = resampleCtx.createBufferSource();
-          bs.buffer = srcBuffer;
-          bs.connect(resampleCtx.destination);
-          bs.start(0, 0, TOTAL_DURATION);
-          srcBuffer = await resampleCtx.startRendering();
-        }
-      }
-      channelArrays = [];
-      for (let c = 0; c < ch; c++) {
-        channelArrays.push(srcBuffer.getChannelData(Math.min(c, srcBuffer.numberOfChannels - 1)));
-      }
-    }
-
-    const silentData = new Float32Array(chunkFrames * ch);
-    for (let sampleOffset = 0; sampleOffset < totalSamples; sampleOffset += chunkFrames) {
-      if (encoderError) throw encoderError;
-      const framesInChunk = Math.min(chunkFrames, totalSamples - sampleOffset);
-      let dataSlice;
-      if (channelArrays) {
-        dataSlice = new Float32Array(framesInChunk * ch);
-        for (let c = 0; c < ch; c++) {
-          const chData = channelArrays[c];
-          const available = Math.max(0, Math.min(framesInChunk, chData.length - sampleOffset));
-          if (available > 0) {
-            dataSlice.set(chData.subarray(sampleOffset, sampleOffset + available), c * framesInChunk);
-          }
-        }
-      } else {
-        dataSlice = framesInChunk === chunkFrames ? silentData : new Float32Array(framesInChunk * ch);
-      }
-
-      const tsUs = Math.round((sampleOffset * 1_000_000) / sr);
-      const audioData = new AudioData({
-        format: 'f32-planar',
-        sampleRate: sr,
-        numberOfFrames: framesInChunk,
-        numberOfChannels: ch,
-        timestamp: tsUs,
-        data: dataSlice,
+  let sentVideoMeta = false;
+  for (const seg of [segA, segB, segC]) {
+    for (let k = 0; k < seg.chunks.length; k++) {
+      const c = seg.chunks[k];
+      const chunk = new EncodedVideoChunk({
+        type: c.type,
+        timestamp: c.timestamp,
+        duration: c.duration,
+        data: c.data,
       });
-      audioEncoder.encode(audioData);
-      audioData.close();
-
-      while (audioEncoder.encodeQueueSize > 16) {
-        await new Promise((r) => setTimeout(r, 8));
+      if (!sentVideoMeta && seg.decoderConfig) {
+        muxer.addVideoChunk(chunk, { decoderConfig: seg.decoderConfig });
+        sentVideoMeta = true;
+      } else {
+        muxer.addVideoChunk(chunk);
       }
     }
-    await audioEncoder.flush();
-    audioEncoder.close();
   }
 
-  onProgress(99, 'Finalizing video…');
-  await encoder.flush();
-  encoder.close();
-  if (encoderError) throw encoderError;
+  if (audioSeg) {
+    let sentAudioMeta = false;
+    for (let k = 0; k < audioSeg.chunks.length; k++) {
+      const c = audioSeg.chunks[k];
+      const chunk = new EncodedAudioChunk({
+        type: c.type,
+        timestamp: c.timestamp,
+        duration: c.duration,
+        data: c.data,
+      });
+      if (!sentAudioMeta && audioSeg.decoderConfig) {
+        muxer.addAudioChunk(chunk, { decoderConfig: audioSeg.decoderConfig });
+        sentAudioMeta = true;
+      } else {
+        muxer.addAudioChunk(chunk);
+      }
+    }
+  }
 
   muxer.finalize();
-
-  if (exportAssets !== assets && typeof ImageBitmap !== 'undefined') {
-    for (const item of [
-      exportAssets.couple,
-      exportAssets.urduCalligraphy,
-      ...Object.values(exportAssets.flowers || {}),
-      ...Object.values(exportAssets.backdrops || {}),
-    ]) {
-      if (item instanceof ImageBitmap) item.close();
-    }
-  }
 
   const finalBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
   const durLabel = `${Math.round(TOTAL_DURATION)}s`;

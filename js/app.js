@@ -1,11 +1,11 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=19';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=20';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=19';
-import { exportInvitationVideo } from './exporter.js?v=19';
+} from './renderer.js?v=20';
+import { exportInvitationVideo, prewarmStaticVideoCache } from './exporter.js?v=20';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
@@ -318,6 +318,7 @@ function bindEvents() {
       state.tickMode = btn.dataset.tick;
       syncTickUI();
       if (!state.isPlaying) drawCurrent();
+      if (assets) setTimeout(() => prewarmStaticVideoCache(assets, state.tickMode), 200);
     });
   });
 
@@ -428,6 +429,10 @@ async function init() {
     drawCurrent();
     startPreviewAudio(0, true);
     rafId = requestAnimationFrame(tickPlayback);
+    // Quietly pre-encode static Page 2, Page 3, and Audio while user enters guest details
+    setTimeout(() => {
+      if (!state.isExporting) prewarmStaticVideoCache(assets, state.tickMode);
+    }, 1000);
   } catch (err) {
     loadingOverlay.innerHTML = `<p style="color:#ff9b9b">Error loading assets: ${err.message}</p>`;
   }

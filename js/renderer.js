@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=19';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=20';
 
 let activeLowPowerPreview = false;
 
