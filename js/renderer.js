@@ -1,6 +1,23 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=20';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=21';
 
 let activeLowPowerPreview = false;
+let cachedBokehSprite = null;
+
+function getBokehSprite() {
+  if (cachedBokehSprite) return cachedBokehSprite;
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const bCtx = c.getContext('2d');
+  const grad = bCtx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0, 'rgba(255, 214, 130, 1)');
+  grad.addColorStop(0.5, 'rgba(226, 168, 75, 0.45)');
+  grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
+  bCtx.fillStyle = grad;
+  bCtx.fillRect(0, 0, 64, 64);
+  cachedBokehSprite = c;
+  return cachedBokehSprite;
+}
 
 export const TOTAL_DURATION = 27.0;
 export const TRANSITION_DURATION = 0.8;
@@ -179,8 +196,10 @@ function withReveal(ctx, localT, startT, duration, drawFn) {
 }
 
 function drawBokehAndDust(ctx, globalT, fullWidth = false) {
-  // Warm bokeh lights
+  // Warm bokeh lights (drawn from pre-baked 64x64 sprite instead of 14 gradients per frame)
+  const bokehSprite = getBokehSprite();
   ctx.save();
+  const baseAlpha = ctx.globalAlpha;
   for (const orb of BOKEH_ORBS) {
     const ox = fullWidth
       ? ((orb.x0 - 250) / (CANVAS_W - 260)) * CANVAS_W
@@ -188,15 +207,10 @@ function drawBokehAndDust(ctx, globalT, fullWidth = false) {
     const x = ox + Math.sin(globalT * 0.35 + orb.phase) * 18;
     const y = orb.y0 + Math.cos(globalT * 0.28 + orb.phase) * 14;
     const pulse = 0.75 + 0.25 * Math.sin(globalT * 0.9 + orb.phase);
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, orb.r);
-    grad.addColorStop(0, `rgba(255, 214, 130, ${orb.alpha * pulse})`);
-    grad.addColorStop(0.5, `rgba(226, 168, 75, ${orb.alpha * 0.45 * pulse})`);
-    grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, orb.r, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.globalAlpha = baseAlpha * orb.alpha * pulse;
+    ctx.drawImage(bokehSprite, x - orb.r, y - orb.r, orb.r * 2, orb.r * 2);
   }
+  ctx.globalAlpha = baseAlpha;
 
   // Floating golden dust particles
   for (const p of DUST_PARTICLES) {
@@ -1293,14 +1307,17 @@ export function getActivePageAtTime(timeSec) {
 export function renderInvitationFrame(ctx, assets, state, timeSec) {
   const t = Math.max(0, Math.min(TOTAL_DURATION, timeSec));
   const scale = ctx.canvas.width / CANVAS_W;
+  const isGpuExport = Boolean(assets && assets.fastExportMode && !assets.useSoftware);
   activeLowPowerPreview = Boolean(
-    assets && (assets.fastExportMode || (assets.isLowEnd && !(state && state.isExporting)))
+    assets &&
+      ((assets.isLowEnd && !(state && state.isExporting)) ||
+        (assets.fastExportMode && assets.useSoftware))
   );
 
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = activeLowPowerPreview ? 'medium' : 'high';
+  ctx.imageSmoothingQuality = !isGpuExport && activeLowPowerPreview ? 'medium' : 'high';
   ctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
 
   const wipe1Start = PAGE1_END - TRANSITION_DURATION; // 6.20s -> 7.00s

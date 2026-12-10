@@ -1,10 +1,10 @@
-import { isLowEndDevice } from './assets.js?v=20';
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=20';
+import { isLowEndDevice } from './assets.js?v=21';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=21';
 
 const EXPORT_FPS = 24;
 const VIDEO_BITRATE_1080P = 4_000_000;
-const VIDEO_BITRATE_720P = 3_200_000; // ~10.8 MB crisp WhatsApp HD 720x1280 MP4
-const CACHE_VERSION = 'v20';
+const VIDEO_BITRATE_720P = 4_000_000; // ~13.5 MB razor-sharp WhatsApp HD 720x1280 MP4
+const CACHE_VERSION = 'v21';
 const SEG1_END_FRAME = Math.round(PAGE1_END * EXPORT_FPS); // 216 (9.000s exact IDR boundary)
 const SEG2_END_FRAME = 17 * EXPORT_FPS; // 408 (17.000s exact IDR boundary, right before Page 2->3 wipe at 17.20s)
 const TOTAL_FRAMES = Math.round(TOTAL_DURATION * EXPORT_FPS); // 648 (27.000s)
@@ -142,11 +142,40 @@ async function pickAllH264Configs() {
   ];
 
   const configs720 = [
-    { codec: 'avc1.42E01F', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'no-preference' },
-    { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
+    // Best quality + Hardware GPU speed (Main Profile)
+    {
+      codec: 'avc1.4d001f',
+      width: 720,
+      height: 1280,
+      bitrate: VIDEO_BITRATE_720P,
+      framerate: EXPORT_FPS,
+      avc: { format: 'avc' },
+      hardwareAcceleration: 'prefer-hardware',
+    },
+    // Universal Baseline Hardware fallback
+    {
+      codec: 'avc1.42E01F',
+      width: 720,
+      height: 1280,
+      bitrate: VIDEO_BITRATE_720P,
+      framerate: EXPORT_FPS,
+      avc: { format: 'avc' },
+      hardwareAcceleration: 'prefer-hardware',
+    },
+    // Last resort software fallback
+    {
+      codec: 'avc1.42001f',
+      width: 720,
+      height: 1280,
+      bitrate: 3_200_000,
+      framerate: EXPORT_FPS,
+      latencyMode: 'realtime',
+      avc: { format: 'avc' },
+      hardwareAcceleration: 'prefer-software',
+    },
   ];
 
-  // Fast 720x1280 WhatsApp HD default across all devices (2.25x faster render + smaller WhatsApp upload!)
+  // Fast 720x1280 WhatsApp HD default across all devices (sharp Main Profile + GPU zero-copy!)
   const candidates = [...configs720, ...configs1080];
 
   const supported = [];
@@ -155,7 +184,7 @@ async function pickAllH264Configs() {
       const res = await VideoEncoder.isConfigSupported(cfg);
       if (res && res.supported) {
         supported.push({ ...cfg, ...(res.config || {}) });
-        if (supported.length >= 2) break;
+        if (supported.length >= 3) break;
       }
     } catch (_err) {
       // Try next candidate
@@ -380,12 +409,24 @@ function cloneDecoderConfig(cfg) {
   return copy;
 }
 
+function createExportSurface(encoderConfig) {
+  const { width, height } = encoderConfig;
+  const useSoftware = encoderConfig.hardwareAcceleration === 'prefer-software';
+  const exportCanvas = document.createElement('canvas');
+  exportCanvas.width = width;
+  exportCanvas.height = height;
+  const exportCtx = exportCanvas.getContext(
+    '2d',
+    useSoftware ? { alpha: false, willReadFrequently: true } : { alpha: false }
+  );
+  const i420Buf = useSoftware ? new Uint8Array(Math.floor((width * height * 3) / 2)) : null;
+  return { exportCanvas, exportCtx, i420Buf, useSoftware };
+}
+
 async function encodeVideoSegment({
   encoderConfig,
   exportAssets,
-  exportCtx,
-  exportCanvas,
-  i420Buf,
+  surface,
   state,
   startFrame,
   endFrame,
@@ -394,6 +435,10 @@ async function encodeVideoSegment({
   onFrameProgress = null,
 }) {
   const { width, height } = encoderConfig;
+  const { exportCanvas, exportCtx } = surface;
+  let useSoftware = surface.useSoftware;
+  let i420Buf = surface.i420Buf;
+  let readbackCtx = useSoftware ? exportCtx : null;
   const chunks = [];
   let decoderConfig = null;
   let encoderError = null;
@@ -441,22 +486,43 @@ async function encodeVideoSegment({
 
     renderInvitationFrame(exportCtx, exportAssets, state, t);
 
-    const imgData = exportCtx.getImageData(0, 0, width, height);
-    rgbaToBt709I420(imgData.data, width, height, i420Buf);
+    let frame = null;
+    if (!useSoftware) {
+      try {
+        // Zero-copy GPU path (5x-10x faster on phones)
+        frame = new VideoFrame(exportCanvas, {
+          timestamp: timestampUs,
+          duration: durationUs,
+        });
+      } catch (_err) {
+        useSoftware = true;
+      }
+    }
 
-    const frame = new VideoFrame(i420Buf, {
-      format: 'I420',
-      codedWidth: width,
-      codedHeight: height,
-      timestamp: timestampUs,
-      duration: durationUs,
-      colorSpace: {
-        primaries: 'bt709',
-        transfer: 'bt709',
-        matrix: 'bt709',
-        fullRange: false,
-      },
-    });
+    if (!frame) {
+      if (!i420Buf) {
+        i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
+        surface.i420Buf = i420Buf;
+      }
+      if (!readbackCtx) {
+        readbackCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true }) || exportCtx;
+      }
+      const imgData = readbackCtx.getImageData(0, 0, width, height);
+      rgbaToBt709I420(imgData.data, width, height, i420Buf);
+      frame = new VideoFrame(i420Buf, {
+        format: 'I420',
+        codedWidth: width,
+        codedHeight: height,
+        timestamp: timestampUs,
+        duration: durationUs,
+        colorSpace: {
+          primaries: 'bt709',
+          transfer: 'bt709',
+          matrix: 'bt709',
+          fullRange: false,
+        },
+      });
+    }
 
     // 1-second IDR keyframes + guaranteed IDR keyframe at startFrame
     encoder.encode(frame, { keyFrame: i === startFrame || i % EXPORT_FPS === 0 });
@@ -582,8 +648,10 @@ async function encodeAudioSegment(audioConfig, assets) {
   return { chunks, decoderConfig };
 }
 
-async function buildFastExportAssets(assets, width, height) {
-  if (typeof createImageBitmap !== 'function') return { ...assets, fastExportMode: true };
+async function buildFastExportAssets(assets, width, height, useSoftware = false) {
+  if (typeof createImageBitmap !== 'function') {
+    return { ...assets, fastExportMode: true, useSoftware };
+  }
   const scale = width / 720;
   const resizeImg = async (src, w) => {
     const rw = Math.max(1, Math.round(w * scale));
@@ -607,11 +675,12 @@ async function buildFastExportAssets(assets, width, height) {
       couple,
       urduCalligraphy,
       fastExportMode: true,
+      useSoftware,
       flowers: { refSeamFloral, bgCluster, bgCorner, userTopGarland },
       backdrops: { splitBackdrop, fullBurgundyBackdrop },
     };
   } catch (_err) {
-    return { ...assets, fastExportMode: true };
+    return { ...assets, fastExportMode: true, useSoftware };
   }
 }
 
@@ -664,22 +733,15 @@ export async function prewarmStaticVideoCache(assets, tickMode = 'blank') {
     }
     if (prewarmAbortRequested) return;
 
-    const { width, height } = encoderConfig;
-    exportAssets = await buildFastExportAssets(assets, width, height);
-    const exportCanvas = document.createElement('canvas');
-    exportCanvas.width = width;
-    exportCanvas.height = height;
-    const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
-    const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
+    const surface = createExportSurface(encoderConfig);
+    exportAssets = await buildFastExportAssets(assets, encoderConfig.width, encoderConfig.height, surface.useSoftware);
     const dummyState = { guestLine1: '', guestLine2: '', tickMode, isExporting: true };
 
     if (!hasB && !prewarmAbortRequested) {
       const segB = await encodeVideoSegment({
         encoderConfig,
         exportAssets,
-        exportCtx,
-        exportCanvas,
-        i420Buf,
+        surface,
         state: dummyState,
         startFrame: SEG1_END_FRAME,
         endFrame: SEG2_END_FRAME,
@@ -693,9 +755,7 @@ export async function prewarmStaticVideoCache(assets, tickMode = 'blank') {
       const segC = await encodeVideoSegment({
         encoderConfig,
         exportAssets,
-        exportCtx,
-        exportCanvas,
-        i420Buf,
+        surface,
         state: dummyState,
         startFrame: SEG2_END_FRAME,
         endFrame: TOTAL_FRAMES,
@@ -742,12 +802,8 @@ async function runWebCodecsPass({
     readCachedSegment(keySegC),
   ]);
 
-  const exportAssets = await buildFastExportAssets(assets, width, height);
-  const exportCanvas = document.createElement('canvas');
-  exportCanvas.width = width;
-  exportCanvas.height = height;
-  const exportCtx = exportCanvas.getContext('2d', { alpha: false, willReadFrequently: true });
-  const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
+  const surface = createExportSurface(encoderConfig);
+  const exportAssets = await buildFastExportAssets(assets, width, height, surface.useSoftware);
 
   // Count how many video frames actually need encoding (216 if Pages 2 & 3 are cached!)
   const framesA = SEG1_END_FRAME;
@@ -765,9 +821,7 @@ async function runWebCodecsPass({
     segA = await encodeVideoSegment({
       encoderConfig,
       exportAssets,
-      exportCtx,
-      exportCanvas,
-      i420Buf,
+      surface,
       state,
       startFrame: 0,
       endFrame: SEG1_END_FRAME,
@@ -782,9 +836,7 @@ async function runWebCodecsPass({
       segB = await encodeVideoSegment({
         encoderConfig,
         exportAssets,
-        exportCtx,
-        exportCanvas,
-        i420Buf,
+        surface,
         state: { ...state, guestLine1: '', guestLine2: '' },
         startFrame: SEG1_END_FRAME,
         endFrame: SEG2_END_FRAME,
@@ -801,9 +853,7 @@ async function runWebCodecsPass({
       segC = await encodeVideoSegment({
         encoderConfig,
         exportAssets,
-        exportCtx,
-        exportCanvas,
-        i420Buf,
+        surface,
         state: { ...state, guestLine1: '', guestLine2: '' },
         startFrame: SEG2_END_FRAME,
         endFrame: TOTAL_FRAMES,

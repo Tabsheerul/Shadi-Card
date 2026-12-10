@@ -240,13 +240,13 @@ export async function loadStudioAssets() {
 
   const [couple, urduCalligraphy, refSeamFloral, bgCluster, bgCorner, userTopGarland, audio] =
     await Promise.all([
-      loadImage('assets/couple-cutout.png?v=20'),
-      loadImage('assets/urdu-dome-calligraphy.png?v=20'),
-      loadImage('assets/flowers/ref-seam-floral.png?v=20'),
-      loadImage('assets/flowers/burgundy-gold-cluster.png?v=20'),
-      loadImage('assets/flowers/burgundy-gold-corner.png?v=20'),
-      loadImage('assets/flowers/user-top-garland.png?v=20'),
-      loadInvitationAudio('assets/audio/invitation-song.mp3?v=20'),
+      loadImage('assets/couple-cutout.png?v=21'),
+      loadImage('assets/urdu-dome-calligraphy.png?v=21'),
+      loadImage('assets/flowers/ref-seam-floral.png?v=21'),
+      loadImage('assets/flowers/burgundy-gold-cluster.png?v=21'),
+      loadImage('assets/flowers/burgundy-gold-corner.png?v=21'),
+      loadImage('assets/flowers/user-top-garland.png?v=21'),
+      loadInvitationAudio('assets/audio/invitation-song.mp3?v=21'),
       ensureFontsReady(),
     ]);
 
