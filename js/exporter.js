@@ -1,9 +1,9 @@
-import { isLowEndDevice } from './assets.js?v=16';
-import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=16';
+import { isLowEndDevice } from './assets.js?v=19';
+import { renderInvitationFrame, TOTAL_DURATION, PAGE1_END, PAGE2_END } from './renderer.js?v=19';
 
-const EXPORT_FPS = 30;
-const VIDEO_BITRATE_1080P = 4_000_000; // ~13.5-14 MB total (fits safely under WhatsApp's 16 MB limit)
-const VIDEO_BITRATE_720P = 3_000_000;
+const EXPORT_FPS = 24;
+const VIDEO_BITRATE_1080P = 4_000_000;
+const VIDEO_BITRATE_720P = 3_200_000; // ~10.8 MB crisp WhatsApp HD 720x1280 MP4
 
 const RECORDER_FALLBACK_CANDIDATES = [
   'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
@@ -115,6 +115,18 @@ function triggerDownload(blob, filename) {
   return url;
 }
 
+function isMobileOrLowEndForExport() {
+  if (isLowEndDevice()) return true;
+  if (
+    typeof window !== 'undefined' &&
+    window.matchMedia &&
+    window.matchMedia('(max-width: 900px) and (pointer: coarse)').matches
+  ) {
+    return true;
+  }
+  return false;
+}
+
 async function pickAllH264Configs() {
   if (!hasWebCodecs()) return [];
 
@@ -130,10 +142,8 @@ async function pickAllH264Configs() {
     { codec: 'avc1.42001f', width: 720, height: 1280, bitrate: VIDEO_BITRATE_720P, framerate: EXPORT_FPS, latencyMode: 'realtime', avc: { format: 'avc' }, hardwareAcceleration: 'prefer-software' },
   ];
 
-  // Low-RAM / budget phones encode 720x1280 cleanly without OOM or UI freezes
-  const candidates = isLowEndDevice()
-    ? [...configs720, ...configs1080]
-    : [...configs1080, ...configs720];
+  // Fast 720x1280 WhatsApp HD default across all devices (2.25x faster render + smaller WhatsApp upload!)
+  const candidates = [...configs720, ...configs1080];
 
   const supported = [];
   for (const cfg of candidates) {
@@ -141,6 +151,7 @@ async function pickAllH264Configs() {
       const res = await VideoEncoder.isConfigSupported(cfg);
       if (res && res.supported) {
         supported.push({ ...cfg, ...(res.config || {}) });
+        if (supported.length >= 2) break;
       }
     } catch (_err) {
       // Try next candidate
@@ -171,43 +182,72 @@ async function pickSilentAacConfig() {
   return null;
 }
 
+// Precomputed BT.709 limited-range LUTs (avoids inner-loop multiplies & guarantees TV-range yuv420p)
+const YR = new Int32Array(256);
+const YG = new Int32Array(256);
+const YB = new Int32Array(256);
+const UR = new Int32Array(256);
+const UG = new Int32Array(256);
+const UB = new Int32Array(256);
+const VR = new Int32Array(256);
+const VG = new Int32Array(256);
+const VB = new Int32Array(256);
+for (let i = 0; i < 256; i++) {
+  YR[i] = 188 * i;
+  YG[i] = 631 * i;
+  YB[i] = 64 * i;
+  UR[i] = -103 * i;
+  UG[i] = -347 * i;
+  UB[i] = 450 * i;
+  VR[i] = 450 * i;
+  VG[i] = -409 * i;
+  VB[i] = -41 * i;
+}
+
 /**
- * Converts RGBA canvas pixels into standard BT.709 TV-range (limited) I420 (yuv420p),
+ * Unrolled 2x2 LUT conversion from RGBA canvas pixels into standard BT.709 TV-range I420 (yuv420p),
  * avoiding deprecated full-range yuvj420p that triggers WhatsApp/Android decoder truncation.
  */
 function rgbaToBt709I420(rgba, width, height, outBuf) {
   const yPlaneSize = width * height;
   const uvWidth = width >> 1;
-  const uvHeight = height >> 1;
   const uOffset = yPlaneSize;
-  const vOffset = yPlaneSize + uvWidth * uvHeight;
+  const vOffset = yPlaneSize + uvWidth * (height >> 1);
+  const strideBytes = width << 2;
 
-  // BT.709 limited range fixed-point (<< 10):
-  // Y = ((188 * R + 631 * G + 64 * B) >> 10) + 16
-  // U = ((-103 * R - 347 * G + 450 * B) >> 10) + 128
-  // V = ((450 * R - 409 * G - 41 * B) >> 10) + 128
-  for (let row = 0; row < height; row++) {
-    const rowBase = row * width;
-    const rgbaRow = rowBase * 4;
-    const isEvenRow = (row & 1) === 0;
+  for (let row = 0; row < height; row += 2) {
+    const yRow0 = row * width;
+    const yRow1 = yRow0 + width;
+    const rgbaRow0 = yRow0 << 2;
+    const rgbaRow1 = rgbaRow0 + strideBytes;
     const uvRowBase = (row >> 1) * uvWidth;
 
-    for (let col = 0; col < width; col++) {
-      const p = rgbaRow + (col << 2);
-      const r = rgba[p];
-      const g = rgba[p + 1];
-      const b = rgba[p + 2];
+    for (let col = 0; col < width; col += 2) {
+      const p00 = rgbaRow0 + (col << 2);
+      const r00 = rgba[p00];
+      const g00 = rgba[p00 + 1];
+      const b00 = rgba[p00 + 2];
 
-      const yVal = ((188 * r + 631 * g + 64 * b) >> 10) + 16;
-      outBuf[rowBase + col] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
+      let yVal = ((YR[r00] + YG[g00] + YB[b00]) >> 10) + 16;
+      outBuf[yRow0 + col] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
 
-      if (isEvenRow && (col & 1) === 0) {
-        const uvIdx = uvRowBase + (col >> 1);
-        const uVal = ((-103 * r - 347 * g + 450 * b) >> 10) + 128;
-        const vVal = ((450 * r - 409 * g - 41 * b) >> 10) + 128;
-        outBuf[uOffset + uvIdx] = uVal < 16 ? 16 : uVal > 240 ? 240 : uVal;
-        outBuf[vOffset + uvIdx] = vVal < 16 ? 16 : vVal > 240 ? 240 : vVal;
-      }
+      const p01 = p00 + 4;
+      yVal = ((YR[rgba[p01]] + YG[rgba[p01 + 1]] + YB[rgba[p01 + 2]]) >> 10) + 16;
+      outBuf[yRow0 + col + 1] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
+
+      const p10 = rgbaRow1 + (col << 2);
+      yVal = ((YR[rgba[p10]] + YG[rgba[p10 + 1]] + YB[rgba[p10 + 2]]) >> 10) + 16;
+      outBuf[yRow1 + col] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
+
+      const p11 = p10 + 4;
+      yVal = ((YR[rgba[p11]] + YG[rgba[p11 + 1]] + YB[rgba[p11 + 2]]) >> 10) + 16;
+      outBuf[yRow1 + col + 1] = yVal < 16 ? 16 : yVal > 235 ? 235 : yVal;
+
+      const uvIdx = uvRowBase + (col >> 1);
+      const uVal = ((UR[r00] + UG[g00] + UB[b00]) >> 10) + 128;
+      const vVal = ((VR[r00] + VG[g00] + VB[b00]) >> 10) + 128;
+      outBuf[uOffset + uvIdx] = uVal < 16 ? 16 : uVal > 240 ? 240 : uVal;
+      outBuf[vOffset + uvIdx] = vVal < 16 ? 16 : vVal > 240 ? 240 : vVal;
     }
   }
 }
@@ -261,19 +301,50 @@ async function exportWithWebCodecs({
   return { skipped: true, reason: (lastError && lastError.message) || 'WebCodecs encoder failed' };
 }
 
+async function buildFastExportAssets(assets, width, height) {
+  if (typeof createImageBitmap !== 'function') return assets;
+  const scale = width / 720;
+  const resizeImg = async (src, w) => {
+    const rw = Math.max(1, Math.round(w * scale));
+    const rh = Math.max(1, Math.round((src.height / src.width) * rw));
+    return createImageBitmap(src, { resizeWidth: rw, resizeHeight: rh, resizeQuality: 'high' });
+  };
+  try {
+    const [refSeamFloral, bgCluster, bgCorner, userTopGarland, couple, urduCalligraphy, splitBackdrop, fullBurgundyBackdrop] =
+      await Promise.all([
+        resizeImg(assets.flowers.refSeamFloral, 320),
+        resizeImg(assets.flowers.bgCluster, 210),
+        resizeImg(assets.flowers.bgCorner, 290),
+        resizeImg(assets.flowers.userTopGarland, 620),
+        resizeImg(assets.couple, Math.round((assets.couple.width / assets.couple.height) * 345)),
+        resizeImg(assets.urduCalligraphy, 180),
+        createImageBitmap(assets.backdrops.splitBackdrop, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' }),
+        createImageBitmap(assets.backdrops.fullBurgundyBackdrop, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' }),
+      ]);
+    return {
+      ...assets,
+      couple,
+      urduCalligraphy,
+      fastExportMode: true,
+      flowers: { refSeamFloral, bgCluster, bgCorner, userTopGarland },
+      backdrops: { splitBackdrop, fullBurgundyBackdrop },
+    };
+  } catch (_err) {
+    return { ...assets, fastExportMode: true };
+  }
+}
+
 async function runWebCodecsPass({
   Mp4Muxer,
   encoderConfig,
-  canvas,
-  ctx,
   assets,
   state,
   onProgress,
-  onTimeSync,
 }) {
 
   const audioConfig = await pickSilentAacConfig();
   const { width, height } = encoderConfig;
+  const exportAssets = await buildFastExportAssets(assets, width, height);
   const exportCanvas = document.createElement('canvas');
   exportCanvas.width = width;
   exportCanvas.height = height;
@@ -321,13 +392,12 @@ async function runWebCodecsPass({
     audioEncoder.configure(audioConfig);
   }
 
-  const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 810 frames = 27.000s exact
-  const i420Size = Math.floor((width * height * 3) / 2);
-  const i420Buf = new Uint8Array(i420Size);
-  const lowEnd = isLowEndDevice();
-  const maxQueue = lowEnd ? 3 : 6;
-  const uiInterval = lowEnd ? 6 : 3;
+  const totalFrames = Math.round(TOTAL_DURATION * EXPORT_FPS); // 648 frames = 27.000s at 24fps
+  const lowEnd = isMobileOrLowEndForExport();
+  const maxQueue = lowEnd ? 4 : 8;
+  const i420Buf = new Uint8Array(Math.floor((width * height * 3) / 2));
   let lastYield = performance.now();
+  let lastProgressMs = 0;
 
   for (let i = 0; i < totalFrames; i++) {
     if (encoderError) throw encoderError;
@@ -337,7 +407,7 @@ async function runWebCodecsPass({
     const nextTimestampUs = Math.round(((i + 1) * 1_000_000) / EXPORT_FPS);
     const durationUs = nextTimestampUs - timestampUs;
 
-    renderInvitationFrame(exportCtx, assets, state, t);
+    renderInvitationFrame(exportCtx, exportAssets, state, t);
 
     const imgData = exportCtx.getImageData(0, 0, width, height);
     rgbaToBt709I420(imgData.data, width, height, i420Buf);
@@ -362,18 +432,11 @@ async function runWebCodecsPass({
 
     while (encoder.encodeQueueSize > maxQueue) {
       if (encoderError) throw encoderError;
-      await new Promise((r) => setTimeout(r, 12));
+      await new Promise((r) => setTimeout(r, 4));
     }
 
-    if (i % uiInterval === 0 || i === totalFrames - 1) {
-      if (!lowEnd || i % (uiInterval * 2) === 0 || i === totalFrames - 1) {
-        ctx.save();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-        ctx.drawImage(exportCanvas, 0, 0, canvas.width, canvas.height);
-        ctx.restore();
-        if (onTimeSync) onTimeSync(t);
-      }
-
+    const now = performance.now();
+    if (now - lastProgressMs >= 110 || i === totalFrames - 1) {
       const pct = Math.min(96, Math.round(((i + 1) / totalFrames) * 96));
       const pageLabel =
         t < PAGE1_END
@@ -382,10 +445,10 @@ async function runWebCodecsPass({
             ? 'Invitation'
             : 'Programme';
       onProgress(pct, `Creating ${pageLabel}…`);
+      lastProgressMs = now;
+    }
 
-      await new Promise((r) => setTimeout(r, 0));
-      lastYield = performance.now();
-    } else if (performance.now() - lastYield > 24) {
+    if (now - lastYield >= 22) {
       await new Promise((r) => setTimeout(r, 0));
       lastYield = performance.now();
     }
@@ -464,9 +527,19 @@ async function runWebCodecsPass({
 
   muxer.finalize();
 
+  if (exportAssets !== assets && typeof ImageBitmap !== 'undefined') {
+    for (const item of [
+      exportAssets.couple,
+      exportAssets.urduCalligraphy,
+      ...Object.values(exportAssets.flowers || {}),
+      ...Object.values(exportAssets.backdrops || {}),
+    ]) {
+      if (item instanceof ImageBitmap) item.close();
+    }
+  }
+
   const finalBlob = new Blob([muxer.target.buffer], { type: 'video/mp4' });
-  const info = await probeVideoBlob(finalBlob);
-  const durLabel = info && info.duration ? `${Math.round(info.duration)}s` : `${Math.round(TOTAL_DURATION)}s`;
+  const durLabel = `${Math.round(TOTAL_DURATION)}s`;
   const filename = buildVideoFilename(state.guestLine1, state.guestLine2, 'video/mp4');
 
   onProgress(100, `Video ready (${durLabel}) — Downloading…`);

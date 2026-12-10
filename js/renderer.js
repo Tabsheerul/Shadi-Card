@@ -1,4 +1,4 @@
-import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=16';
+import { CANVAS_W, CANVAS_H, SEAM_X } from './assets.js?v=19';
 
 let activeLowPowerPreview = false;
 
@@ -268,9 +268,11 @@ function drawMughalDomeEmblem(ctx, img, cx, topY, globalT = 0) {
 
   ctx.translate(cx, topY + targetH * 0.5);
   ctx.scale(breath, breath);
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
-  ctx.shadowBlur = 9;
-  ctx.shadowOffsetY = 3;
+  if (!activeLowPowerPreview) {
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.58)';
+    ctx.shadowBlur = 9;
+    ctx.shadowOffsetY = 3;
+  }
   ctx.drawImage(img, -targetW * 0.5, -targetH * 0.5, targetW, targetH);
   ctx.restore();
 }
@@ -470,7 +472,6 @@ function drawAnimatedFloral(
     ctx.shadowOffsetX = 6;
     ctx.shadowOffsetY = 8;
   }
-
   ctx.drawImage(img, -w * 0.5, -h * 0.5, w, h);
   ctx.restore();
 }
@@ -780,10 +781,12 @@ function renderPage2(ctx, assets, _state, localT, globalT) {
 
     ctx.translate(cx + targetW * 0.5, cy + targetH);
     ctx.scale(breath, breath);
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
-    ctx.shadowBlur = 14;
-    ctx.shadowOffsetX = 4;
-    ctx.shadowOffsetY = -2;
+    if (!activeLowPowerPreview) {
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.28)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetX = 4;
+      ctx.shadowOffsetY = -2;
+    }
     ctx.drawImage(coupleImg, -targetW * 0.5, -targetH, targetW, targetH);
     ctx.restore();
   });
@@ -1290,7 +1293,9 @@ export function getActivePageAtTime(timeSec) {
 export function renderInvitationFrame(ctx, assets, state, timeSec) {
   const t = Math.max(0, Math.min(TOTAL_DURATION, timeSec));
   const scale = ctx.canvas.width / CANVAS_W;
-  activeLowPowerPreview = Boolean(assets && assets.isLowEnd && !(state && state.isExporting));
+  activeLowPowerPreview = Boolean(
+    assets && (assets.fastExportMode || (assets.isLowEnd && !(state && state.isExporting)))
+  );
 
   ctx.save();
   ctx.setTransform(scale, 0, 0, scale, 0, 0);

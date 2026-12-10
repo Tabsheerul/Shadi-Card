@@ -1,11 +1,11 @@
-import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=16';
+import { loadStudioAssets, CANVAS_W, CANVAS_H } from './assets.js?v=19';
 import {
   renderInvitationFrame,
   getActivePageAtTime,
   TOTAL_DURATION,
   PAGE3_HITBOXES,
-} from './renderer.js?v=16';
-import { exportInvitationVideo } from './exporter.js?v=16';
+} from './renderer.js?v=19';
+import { exportInvitationVideo } from './exporter.js?v=19';
 
 const canvas = document.getElementById('inviteCanvas');
 const ctx = canvas.getContext('2d', { alpha: false });
